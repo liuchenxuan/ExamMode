@@ -1,50 +1,275 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="dark">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>考试模式 · ClassIsland</title>
 <style>
-:root{--ink:#f4f1e8;--muted:#9da9a6;--lime:#d9ff73;--coral:#ff8b72;--bg:#081310;--panel:#10201b;--line:rgba(235,255,240,.13)}
-*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font-family:"Segoe UI","Microsoft YaHei UI",sans-serif}button,input{font:inherit}button{cursor:pointer}
-body:before{content:"";position:fixed;inset:0;background:linear-gradient(rgba(255,255,255,.025) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.025) 1px,transparent 1px);background-size:48px 48px;mask-image:linear-gradient(to bottom,black,transparent 80%)}
-.ambient{position:fixed;width:60vw;height:60vw;border-radius:50%;filter:blur(120px);opacity:.12;right:-22vw;top:-35vw;background:var(--lime);animation:breathe 8s ease-in-out infinite alternate}.ambient.two{left:-35vw;right:auto;top:auto;bottom:-45vw;background:#4fbf9f;animation-delay:-3s}@keyframes breathe{to{transform:scale(1.16) translate(3vw,2vw);opacity:.19}}
-.shell{height:100%;position:relative;z-index:1;display:grid;grid-template-rows:auto 1fr auto;padding:28px 36px 24px;max-width:1800px;margin:auto}
-.topbar{display:flex;align-items:center;justify-content:space-between;gap:20px}.brand{display:flex;align-items:center;gap:13px;font-size:12px;letter-spacing:.18em;font-weight:700}.mark{width:32px;height:32px;border:1px solid var(--line);border-radius:9px;display:grid;place-items:center}.mark svg{width:18px}.live{color:var(--lime);display:flex;align-items:center;gap:8px}.dot{width:6px;height:6px;border-radius:50%;background:var(--lime);box-shadow:0 0 14px var(--lime);animation:pulse 2s infinite}@keyframes pulse{50%{opacity:.35}}
-.actions{display:flex;gap:8px}.icon-btn{border:1px solid var(--line);background:rgba(255,255,255,.035);color:var(--ink);height:40px;padding:0 15px;border-radius:10px;display:flex;align-items:center;gap:8px;font-size:12px;transition:.2s}.icon-btn:hover{border-color:rgba(217,255,115,.5);background:rgba(217,255,115,.07)}.icon-btn svg{width:16px;height:16px}
-.main{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:42px;align-items:center;min-height:0}.stage{min-width:0}.eyebrow{display:flex;align-items:center;gap:12px;color:var(--lime);font-size:12px;letter-spacing:.16em;text-transform:uppercase;margin-bottom:18px}.eyebrow:before{content:"";width:28px;height:1px;background:var(--lime)}
-h1{font-size:clamp(30px,4vw,66px);line-height:1;margin:0 0 12px;letter-spacing:-.045em;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.detected{color:var(--muted);font-size:13px;min-height:20px}.phase-label{margin-top:clamp(28px,6vh,70px);font-size:14px;color:#c5cfca;letter-spacing:.12em}.time{font-variant-numeric:tabular-nums;font-feature-settings:"tnum";font-size:clamp(74px,12.3vw,210px);line-height:.94;letter-spacing:-.075em;font-weight:300;margin:10px 0 26px;white-space:nowrap}.time .colon{color:var(--lime);font-weight:200;padding:0 .015em}.time.ended{color:var(--coral)}
-.progress-head{display:flex;justify-content:space-between;align-items:end;font-size:12px;color:var(--muted);margin-bottom:11px}.percent{font-size:23px;color:var(--ink);font-variant-numeric:tabular-nums;letter-spacing:-.03em}.track{height:5px;background:rgba(255,255,255,.09);position:relative;overflow:visible}.fill{height:100%;width:0;background:var(--lime);box-shadow:0 0 20px rgba(217,255,115,.25);transition:width .2s linear}.fill:after{content:"";position:absolute;width:2px;height:15px;background:var(--lime);right:0;top:-5px}.ticks{display:flex;justify-content:space-between;margin-top:12px;color:#6f8079;font-size:11px;font-variant-numeric:tabular-nums}
-.side{border-left:1px solid var(--line);padding-left:28px;display:flex;flex-direction:column;gap:24px}.side-block label{display:block;font-size:10px;color:#74867e;letter-spacing:.16em;margin-bottom:10px}.side-block strong{font-size:15px;font-weight:500}.side-block p{font-size:12px;color:var(--muted);line-height:1.75;margin:0}.clock-status{display:flex;gap:8px;align-items:flex-start;color:var(--lime)}.clock-status svg{width:15px;flex:none;margin-top:2px}.event-list{display:grid;gap:10px}.event{font-size:11px;line-height:1.5;color:#a5b2ac;padding-left:12px;border-left:1px solid #3c5047}.event:first-child{color:var(--ink);border-color:var(--lime)}
-.footer{display:flex;align-items:center;justify-content:space-between;color:#65776e;font-size:10px;letter-spacing:.1em}.footer kbd{font-family:inherit;border:1px solid var(--line);padding:3px 6px;border-radius:4px;color:#93a49b}
-.modal-wrap{position:fixed;inset:0;z-index:20;background:rgba(3,10,8,.83);backdrop-filter:blur(18px);display:grid;place-items:center;padding:24px;opacity:0;visibility:hidden;transition:.25s}.modal-wrap.show{opacity:1;visibility:visible}.modal{width:min(680px,100%);max-height:90vh;overflow:auto;background:#10201b;border:1px solid rgba(255,255,255,.14);border-radius:22px;padding:34px;box-shadow:0 30px 100px #000;transform:translateY(18px) scale(.98);transition:.3s}.show .modal{transform:none}.modal small{color:var(--lime);letter-spacing:.16em}.modal h2{font-size:32px;letter-spacing:-.04em;margin:12px 0}.modal>p{color:var(--muted);line-height:1.7;font-size:13px}.subjects{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin:25px 0 16px}.subject{border:1px solid var(--line);border-radius:10px;color:var(--ink);background:transparent;padding:13px 8px;transition:.18s}.subject:hover,.subject.selected{border-color:var(--lime);background:rgba(217,255,115,.09);color:var(--lime)}.custom{width:100%;background:#0a1612;border:1px solid var(--line);color:var(--ink);border-radius:10px;padding:13px;display:none;margin-bottom:14px}.custom.show{display:block}.primary{border:0;background:var(--lime);color:#12200e;font-weight:700;border-radius:10px;padding:14px 22px;width:100%;transition:.2s}.primary:hover{filter:brightness(1.06);transform:translateY(-1px)}.primary:disabled{opacity:.4;cursor:not-allowed}.danger{color:#ff9c88;border-color:rgba(255,139,114,.3)}
-.idle{position:fixed;inset:0;z-index:10;background:var(--bg);display:none;place-items:center;text-align:center;padding:30px}.idle.show{display:grid}.idle h2{font-size:44px;letter-spacing:-.04em;margin:12px}.idle p{color:var(--muted);max-width:520px;line-height:1.8}.idle .primary{width:auto;margin-top:15px}.idle.closed .dot{background:var(--coral)}
-@media(max-width:900px){.shell{padding:20px}.main{grid-template-columns:1fr}.side{display:none}.time{font-size:15vw}.brand .live{display:none}.footer span:last-child{display:none}}@media(max-height:640px){.shell{padding-top:16px}.phase-label{margin-top:18px}h1{font-size:34px}.time{font-size:18vh;margin:8px 0 18px}.eyebrow{margin-bottom:8px}.side{gap:12px}.event-list .event:nth-child(n+3){display:none}}
+:root{--fs:1;--ink:#f4f1e8;--muted:#9da9a6;--dim:#6f8079;--accent:#d9ff73;--accent-ink:#12200e;--warn:#ffc857;--danger:#ff8b72;--bg:#081310;--panel:#10201b;--line:rgba(235,255,240,.13);--grid:rgba(255,255,255,.025);--glow:#4fbf9f;--track:rgba(255,255,255,.09)}
+[data-theme=light]{--ink:#17201c;--muted:#52615a;--dim:#7a8982;--accent:#2b7a33;--accent-ink:#fff;--warn:#b7791f;--danger:#d03a22;--bg:#f3f2ec;--panel:#ffffff;--line:rgba(0,0,0,.14);--grid:rgba(0,0,0,.04);--glow:#9fd6a8;--track:rgba(0,0,0,.1)}
+[data-theme=contrast]{--ink:#fff;--muted:#d6d6d6;--dim:#bdbdbd;--accent:#ffe600;--accent-ink:#000;--warn:#ff9f1c;--danger:#ff5252;--bg:#000;--panel:#0b0b0b;--line:rgba(255,255,255,.5);--grid:transparent;--glow:#000;--track:rgba(255,255,255,.28)}
+[data-theme=eye]{--ink:#ecdfc3;--muted:#b3a587;--dim:#8d8062;--accent:#e6b86a;--accent-ink:#2a1d08;--warn:#f2a65a;--danger:#e8735a;--bg:#1d1a13;--panel:#272318;--line:rgba(236,223,195,.16);--grid:rgba(255,235,190,.025);--glow:#b58b4a;--track:rgba(255,235,190,.1)}
+*{box-sizing:border-box}html{font-size:calc(16px*var(--fs))}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font-family:"Segoe UI","Microsoft YaHei UI",sans-serif}button,input{font:inherit;color:inherit}button{cursor:pointer}
+body:before{content:"";position:fixed;inset:0;background:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:48px 48px;mask-image:linear-gradient(to bottom,black,transparent 80%);-webkit-mask-image:linear-gradient(to bottom,black,transparent 80%)}
+.ambient{position:fixed;width:60vw;height:60vw;border-radius:50%;filter:blur(120px);opacity:.12;right:-22vw;top:-35vw;background:var(--accent);animation:breathe 8s ease-in-out infinite alternate;pointer-events:none}.ambient.two{left:-35vw;right:auto;top:auto;bottom:-45vw;background:var(--glow);animation-delay:-3s}@keyframes breathe{to{transform:scale(1.16) translate(3vw,2vw);opacity:.19}}
+body.warn .ambient{background:var(--warn);opacity:.2}body.danger .ambient{background:var(--danger);opacity:.28}
+.shell{height:100%;position:relative;z-index:1;display:grid;grid-template-rows:auto 1fr auto;padding:1.5rem 2.25rem 1.25rem;max-width:1900px;margin:auto}
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:1.25rem;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:.8rem;font-size:.75rem;letter-spacing:.18em;font-weight:700;min-width:0}.mark{width:2rem;height:2rem;border:1px solid var(--line);border-radius:.55rem;display:grid;place-items:center;flex:none}.mark svg{width:1.1rem}
+.exam-title{letter-spacing:.04em;font-weight:600;color:var(--muted);max-width:26vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.live{color:var(--accent);display:flex;align-items:center;gap:.5rem;white-space:nowrap}.dot{width:6px;height:6px;border-radius:50%;background:var(--accent);box-shadow:0 0 14px var(--accent);animation:pulse 2s infinite}.live.bad{color:var(--danger)}.live.bad .dot{background:var(--danger);box-shadow:0 0 14px var(--danger)}@keyframes pulse{50%{opacity:.35}}
+.nowbox{text-align:center;line-height:1.1}.nowbox small{display:block;font-size:.7rem;color:var(--muted);letter-spacing:.12em}.nowbox b{font-size:1.5rem;font-weight:500;font-variant-numeric:tabular-nums;letter-spacing:.02em}
+.actions{display:flex;gap:.4rem;flex-wrap:wrap;justify-content:flex-end;position:relative}
+.icon-btn{border:1px solid var(--line);background:transparent;color:var(--ink);height:2.4rem;min-width:2.4rem;padding:0 .8rem;border-radius:.6rem;display:flex;align-items:center;justify-content:center;gap:.45rem;font-size:.75rem;transition:.2s;white-space:nowrap}.icon-btn:hover{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 9%,transparent)}.icon-btn.on{border-color:var(--accent);color:var(--accent)}.icon-btn svg{width:1rem;height:1rem}.icon-btn.danger{color:var(--danger);border-color:color-mix(in srgb,var(--danger) 40%,transparent)}
+.menu{position:absolute;top:2.9rem;right:0;z-index:30;background:var(--panel);border:1px solid var(--line);border-radius:.8rem;padding:.4rem;display:none;min-width:12rem;box-shadow:0 18px 50px rgba(0,0,0,.35)}.menu.show{display:block}.menu button{display:block;width:100%;text-align:left;background:none;border:0;padding:.6rem .8rem;border-radius:.5rem;font-size:.8rem}.menu button:hover{background:color-mix(in srgb,var(--accent) 12%,transparent)}.menu hr{border:0;border-top:1px solid var(--line);margin:.3rem 0}
+.main{display:grid;grid-template-columns:minmax(0,1fr) 19rem;gap:2.6rem;align-items:center;min-height:0}.stage{min-width:0}
+.eyebrow{display:flex;align-items:center;gap:.75rem;color:var(--accent);font-size:.75rem;letter-spacing:.16em;text-transform:uppercase;margin-bottom:1rem}.eyebrow:before{content:"";width:1.75rem;height:1px;background:var(--accent)}
+h1{font-size:calc(clamp(1.9rem,4vw,4.1rem));line-height:1.05;margin:0 0 .5rem;letter-spacing:-.045em;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.detected{color:var(--muted);font-size:.85rem;min-height:1.3rem}.motto{color:var(--accent);font-size:.9rem;margin-top:.2rem;opacity:.9}
+.phase-label{margin-top:clamp(1.2rem,5vh,4rem);font-size:.9rem;color:var(--muted);letter-spacing:.12em}
+.time{font-variant-numeric:tabular-nums;font-feature-settings:"tnum";font-size:calc(clamp(4.4rem,12vw,13rem));line-height:.94;letter-spacing:-.075em;font-weight:300;margin:.6rem 0 1.3rem;white-space:nowrap;transition:color .6s}.time .colon{color:var(--accent);font-weight:200;font-style:normal;padding:0 .015em}
+.time.ended{color:var(--danger)}.time.warn{color:var(--warn)}.time.warn .colon{color:var(--warn)}.time.danger{color:var(--danger);animation:flash 1s steps(2,jump-none) infinite}.time.danger .colon{color:var(--danger)}@keyframes flash{50%{opacity:.62}}
+.chips{display:flex;flex-wrap:wrap;gap:.5rem;margin:-.4rem 0 1rem}.chip{font-size:.75rem;border:1px solid var(--line);border-radius:999px;padding:.3rem .8rem;color:var(--muted)}.chip.on{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 50%,transparent)}.chip.pace{color:var(--ink);background:color-mix(in srgb,var(--accent) 12%,transparent)}.chip.off{opacity:.55;text-decoration:line-through}
+.progress-head{display:flex;justify-content:space-between;align-items:end;font-size:.75rem;color:var(--muted);margin-bottom:.7rem}.percent{font-size:1.45rem;color:var(--ink);font-variant-numeric:tabular-nums;letter-spacing:-.03em}
+.track{height:5px;background:var(--track);position:relative;margin:.9rem 0 0}.fill{position:relative;height:100%;width:0;background:var(--accent);box-shadow:0 0 20px color-mix(in srgb,var(--accent) 30%,transparent);transition:width .2s linear,background .6s}.fill:after{content:"";position:absolute;width:2px;height:15px;background:inherit;right:0;top:-5px}
+body.warn .fill{background:var(--warn)}body.danger .fill{background:var(--danger)}
+.fillwrap{position:absolute;inset:0;pointer-events:none}.marker{pointer-events:auto}.marker{position:absolute;top:-9px;width:2px;height:23px;background:var(--dim);transform:translateX(-1px);border-radius:1px}.marker:hover{background:var(--ink)}.marker.during{background:var(--warn)}.marker.pacing{background:#6fd3ff}.marker.late,.marker.leave{background:#c79bff}.marker.prebell{background:var(--accent)}.marker.passed{opacity:.35}
+.ticks{display:flex;justify-content:space-between;margin-top:.8rem;color:var(--dim);font-size:.7rem;font-variant-numeric:tabular-nums}
+.summary{display:none;margin-top:1.4rem;border:1px solid var(--line);border-radius:1rem;padding:1.1rem 1.4rem;background:color-mix(in srgb,var(--panel) 70%,transparent)}.summary.show{display:block}.summary h3{margin:0 0 .5rem;font-size:1rem;color:var(--danger)}.summary p{margin:.2rem 0;color:var(--muted);font-size:.85rem;line-height:1.7}.summary b{color:var(--ink);font-weight:600}
+.side{border-left:1px solid var(--line);padding-left:1.75rem;display:flex;flex-direction:column;gap:1.4rem;min-height:0;overflow:auto}.side::-webkit-scrollbar{display:none}
+.side-block label{display:block;font-size:.62rem;color:var(--dim);letter-spacing:.16em;margin-bottom:.55rem}.side-block strong{font-size:.95rem;font-weight:500}.side-block p{font-size:.78rem;color:var(--muted);line-height:1.75;margin:0}
+.clock-status{display:flex;gap:.5rem;align-items:flex-start;color:var(--accent)}.clock-status svg{width:.95rem;flex:none;margin-top:.15rem}
+.rule{font-size:.85rem;line-height:1.6;color:var(--ink);min-height:2.6rem;transition:opacity .4s}.rule.fade{opacity:0}
+.today-list{display:grid;gap:.4rem}.today-item{display:flex;justify-content:space-between;gap:.5rem;font-size:.75rem;color:var(--muted)}.today-item.running{color:var(--accent)}.today-item.done,.today-item.dismissed{opacity:.5}.today-item .tag{font-size:.65rem;opacity:.85}
+.event-list{display:grid;gap:.6rem}.event{font-size:.7rem;line-height:1.5;color:var(--muted);padding-left:.75rem;border-left:1px solid var(--dim)}.event:first-child{color:var(--ink);border-color:var(--accent)}
+.footer{display:flex;align-items:center;justify-content:space-between;color:var(--dim);font-size:.62rem;letter-spacing:.1em;gap:1rem}.footer kbd{font-family:inherit;border:1px solid var(--line);padding:.15rem .4rem;border-radius:4px;color:var(--muted)}
+.modal-wrap{position:fixed;inset:0;z-index:40;background:rgba(3,10,8,.78);backdrop-filter:blur(18px);display:grid;place-items:center;padding:1.5rem;opacity:0;visibility:hidden;transition:.25s}.modal-wrap.show{opacity:1;visibility:visible}
+.modal{width:min(680px,100%);max-height:90vh;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:1.4rem;padding:2.1rem;box-shadow:0 30px 100px rgba(0,0,0,.5);transform:translateY(18px) scale(.98);transition:.3s}.show .modal{transform:none}.modal small{color:var(--accent);letter-spacing:.16em}.modal h2{font-size:2rem;letter-spacing:-.04em;margin:.7rem 0}.modal>p{color:var(--muted);line-height:1.7;font-size:.85rem}
+.subjects{display:grid;grid-template-columns:repeat(3,1fr);gap:.55rem;margin:1.5rem 0 1rem}.subject{border:1px solid var(--line);border-radius:.6rem;background:transparent;padding:.8rem .5rem;transition:.18s}.subject:hover,.subject.selected{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,transparent);color:var(--accent)}
+.custom{width:100%;background:transparent;border:1px solid var(--line);border-radius:.6rem;padding:.8rem;display:none;margin-bottom:.9rem}.custom.show{display:block}
+.primary{border:0;background:var(--accent);color:var(--accent-ink);font-weight:700;border-radius:.6rem;padding:.9rem 1.4rem;width:100%;transition:.2s}.primary:hover{filter:brightness(1.06);transform:translateY(-1px)}.primary:disabled{opacity:.4;cursor:not-allowed}.ghost{background:transparent;color:var(--ink);border:1px solid var(--line);margin-top:.6rem}
+.idle{position:fixed;inset:0;z-index:10;background:var(--bg);display:none;place-items:center;text-align:center;padding:1.9rem;overflow:auto}.idle.show{display:grid}.idle h2{font-size:2.6rem;letter-spacing:-.04em;margin:.7rem}.idle p{color:var(--muted);max-width:34rem;line-height:1.8;margin:.4rem auto}.idle .primary{width:auto;margin:.6rem .3rem 0}.idle.closed .dot{background:var(--danger)}.idle.closed .live{color:var(--danger)}
+.idle .next-time{font-size:clamp(3rem,9vw,7rem);font-weight:300;letter-spacing:-.06em;font-variant-numeric:tabular-nums;margin:.2rem 0}.idle .next-time:empty{display:none}.idle .today-list{width:min(26rem,90vw);margin:1.2rem auto 0;text-align:left}.idle .today-item{font-size:.85rem}
+.announce{position:fixed;inset:0;z-index:35;display:grid;place-items:center;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(14px);opacity:0;visibility:hidden;transition:.35s;text-align:center;padding:2rem;cursor:pointer}.announce.show{opacity:1;visibility:visible}
+.announce .box{max-width:min(1200px,92vw)}.announce small{display:block;color:var(--accent);letter-spacing:.3em;font-size:.9rem;margin-bottom:1.2rem}.announce h2{font-size:calc(clamp(2rem,6vw,6rem));line-height:1.15;letter-spacing:-.03em;margin:0;font-weight:600}.announce.k-start small,.announce.k-start h2{color:var(--accent)}.announce.k-end small,.announce.k-end h2{color:var(--danger)}.announce.k-during small{color:var(--warn)}.announce.k-notice small{color:#6fd3ff}
+.ro-badge{position:fixed;left:1rem;bottom:1rem;z-index:25;font-size:.7rem;letter-spacing:.12em;border:1px solid var(--line);border-radius:999px;padding:.3rem .8rem;color:var(--muted);display:none;background:var(--panel)}body.ro .ro-badge{display:block}body.ro .mut{display:none!important}
+body.mini .shell{padding:.8rem 1rem;grid-template-rows:auto 1fr}body.mini .side,body.mini .footer,body.mini .actions .full,body.mini .nowbox,body.mini .exam-title,body.mini .chips,body.mini .detected,body.mini .motto,body.mini .summary,body.mini .ticks{display:none}body.mini .main{grid-template-columns:1fr}body.mini h1{font-size:1.3rem}body.mini .time{font-size:calc(clamp(2.4rem,22vw,8rem));margin:.2rem 0 .6rem}body.mini .phase-label{margin-top:.4rem}body.mini .eyebrow{margin-bottom:.4rem}
+@media(max-width:900px){.shell{padding:1.2rem}.main{grid-template-columns:1fr}.side{display:none}.time{font-size:15vw}.exam-title,.brand .live{display:none}.footer span:last-child{display:none}.nowbox{display:none}}
+@media(max-height:640px){.shell{padding-top:1rem}.phase-label{margin-top:1rem}h1{font-size:2rem}.time{font-size:18vh;margin:.5rem 0 1rem}.eyebrow{margin-bottom:.5rem}.side{gap:.8rem}.event-list .event:nth-child(n+3){display:none}}
 @media(prefers-reduced-motion:reduce){*,*:before{animation:none!important;transition:none!important}.ambient{display:none}}
 </style>
 </head>
 <body>
 <div class="ambient"></div><div class="ambient two"></div>
 <div class="shell">
-<header class="topbar"><div class="brand"><span class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M5 3h14v18H5zM8 7h8M8 11h5M8 15h3"/></svg></span>EXAM MODE<span class="live"><i class="dot"></i>CLASSISLAND 已连接</span></div><div class="actions">
-<button class="icon-btn" id="fullscreen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/></svg>全屏</button>
-<button class="icon-btn danger" id="stop"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="6" y="6" width="12" height="12" rx="1"/></svg>停止</button></div></header>
-<main class="main"><section class="stage"><div class="eyebrow" id="phaseCode">PREPARATION / 考前准备</div><h1 id="subject">正在读取考试…</h1><div class="detected" id="detected">正在与 ClassIsland 课表同步</div>
-<div class="phase-label" id="phaseLabel">距离考试开始</div><div class="time" id="time">--:--:--</div>
-<div class="progress-head"><span id="progressCaption">考前准备进度</span><span class="percent" id="percent">0.0%</span></div><div class="track"><div class="fill" id="fill"></div></div><div class="ticks"><span id="tickStart">--:--:--</span><span id="tickEnd">--:--:--</span></div></section>
-<aside class="side"><div class="side-block"><label>考试时段 / SCHEDULE</label><strong id="schedule">--:-- — --:--</strong></div><div class="side-block"><label>时间源 / CLOCK</label><div class="clock-status"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><p>ClassIsland 精确时间<br><span id="offset">正在同步偏移设置</span></p></div></div><div class="side-block"><label>自动收尾 / AUTO CLOSE</label><p id="closeAt">结束后 10 分钟关闭</p></div><div class="side-block"><label>运行日志 / LIVE LOG</label><div class="event-list" id="events"><div class="event">等待插件状态…</div></div></div></aside></main>
-<footer class="footer"><span>LOCALHOST ONLY · 数据不离开此电脑</span><span><kbd>F</kbd> 全屏　<kbd>ESC</kbd> 退出全屏</span></footer></div>
+<header class="topbar">
+ <div class="brand"><span class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M5 3h14v18H5zM8 7h8M8 11h5M8 15h3"/></svg></span>EXAM MODE<span class="exam-title" id="examTitle"></span><span class="live" id="conn"><i class="dot"></i><span id="connText">CLASSISLAND 已连接</span></span></div>
+ <div class="nowbox"><small id="nowDate">--</small><b id="nowClock">--:--:--</b></div>
+ <div class="actions">
+  <button class="icon-btn full" id="modeBtn" title="切换显示：剩余 / 已用 / 当前时间 (D)">剩余</button>
+  <button class="icon-btn full" id="themeBtn" title="切换主题 (T)">深色</button>
+  <button class="icon-btn full" id="fsDown" title="缩小字号 (-)">A−</button>
+  <button class="icon-btn full" id="fsUp" title="放大字号 (+)">A+</button>
+  <button class="icon-btn" id="miniBtn" title="迷你模式 (M)">迷你</button>
+  <button class="icon-btn mut" id="muteBtn" title="静音铃声与语音 (S)">静音</button>
+  <button class="icon-btn full" id="fullscreen" title="全屏 (F)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/></svg>全屏</button>
+  <button class="icon-btn mut" id="moreBtn" title="延时 / 提前结束 / 日志">更多 ▾</button>
+  <button class="icon-btn danger mut" id="stop" title="终止考试模式；终止后本场不再触发，并立即关闭声音"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="6" y="6" width="12" height="12" rx="1"/></svg>终止</button>
+  <div class="menu" id="menu">
+   <button data-x="5">延时 5 分钟</button><button data-x="10">延时 10 分钟</button><button data-x="15">延时 15 分钟</button><button data-x="30">延时 30 分钟</button><hr>
+   <button id="endNow">提前结束考试</button><button id="openLog">导出今日日志</button>
+  </div>
+ </div>
+</header>
+<main class="main">
+ <section class="stage">
+  <div class="eyebrow" id="phaseCode">PREPARATION / 考前准备</div>
+  <h1 id="subject">正在读取考试…</h1>
+  <div class="detected" id="detected">正在与 ClassIsland 课表同步</div><div class="motto" id="motto"></div>
+  <div class="phase-label" id="phaseLabel">距离考试开始</div>
+  <div class="time" id="time">--:--:--</div>
+  <div class="chips" id="chips"></div>
+  <div class="progress-head"><span id="progressCaption">考前准备进度</span><span class="percent" id="percent">0.0%</span></div>
+  <div class="track"><div class="fill" id="fill"></div><div class="fillwrap" id="markers"></div></div>
+  <div class="ticks"><span id="tickStart">--:--:--</span><span id="tickEnd">--:--:--</span></div>
+  <div class="summary" id="summary"><h3>本场考试已结束</h3><p id="summaryText"></p></div>
+ </section>
+ <aside class="side">
+  <div class="side-block"><label>考试时段 / SCHEDULE</label><strong id="schedule">--:-- — --:--</strong><p id="venue"></p></div>
+  <div class="side-block"><label>时间源 / CLOCK</label><div class="clock-status"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><p>ClassIsland 精确时间<br><span id="offset">正在同步偏移设置</span></p></div></div>
+  <div class="side-block"><label>自动收尾 / AUTO CLOSE</label><p id="closeAt">结束后自动关闭</p></div>
+  <div class="side-block" id="rulesBlock"><label>考场守则 / RULES</label><div class="rule" id="rule"></div></div>
+  <div class="side-block"><label>今日考试 / TODAY</label><div class="today-list" id="today"></div></div>
+  <div class="side-block"><label>运行日志 / LIVE LOG</label><div class="event-list" id="events"><div class="event">等待插件状态…</div></div></div>
+ </aside>
+</main>
+<footer class="footer"><span id="footLeft">LOCALHOST ONLY · 数据不离开此电脑</span><span><kbd>F</kbd> 全屏 <kbd>M</kbd> 迷你 <kbd>T</kbd> 主题 <kbd>+</kbd><kbd>−</kbd> 字号 <kbd>D</kbd> 显示 <kbd>S</kbd> 静音</span></footer>
+</div>
+<div class="ro-badge">只读看板 · READ ONLY</div>
+<div class="announce" id="announce"><div class="box"><small id="annTitle"></small><h2 id="annText"></h2></div></div>
 <div class="modal-wrap" id="subjectModal"><div class="modal"><small>START CHECK / 开考前确认</small><h2>这场考试考什么？</h2><p>已从课表识别到 <b id="detectedSubject">—</b>。请选择本次考试科目；确认结果会同步回插件设置，并用于所有语音和横幅模板。</p><div class="subjects" id="subjects"></div><input class="custom" id="customSubject" maxlength="40" placeholder="输入自定义考试科目"><button class="primary" id="confirmSubject">确认科目并进入考试模式</button></div></div>
-<div class="idle" id="idle"><div><span class="live" style="justify-content:center"><i class="dot"></i>EXAM MODE</span><h2 id="idleTitle">等待下一场考试</h2><p id="idleText">插件会在周测开始前 5 分钟自动打开此页面。</p><button class="primary" id="demo">运行 90 秒全链路演练</button></div></div>
+<div class="idle" id="idle"><div><span class="live" style="justify-content:center"><i class="dot"></i>EXAM MODE</span><h2 id="idleTitle">等待下一场考试</h2><div class="next-time" id="idleCountdown"></div><p id="idleText">插件会在周测开始前 5 分钟自动打开此页面。</p><div class="today-list" id="idleToday"></div><div><button class="primary mut" id="resume" style="display:none">恢复被终止的考试</button><button class="primary mut" id="demo">运行 90 秒全链路演练</button></div></div></div>
 <script>
-const $=id=>document.getElementById(id);let state=null,serverBase=0,perfBase=0,failed=0,wasActive=false,closedRequested=false,selected='';
-const pad=n=>String(n).padStart(2,'0'),clock=d=>Number.isFinite(d.getTime())?`${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`:'--:--:--';
+const TOKEN='__EXAM_TOKEN__';
+const $=id=>document.getElementById(id);
+const THEMES=[['dark','深色'],['light','浅色'],['contrast','高对比'],['eye','护眼']];
+const MODES=[['remain','剩余'],['elapsed','已用'],['clock','当前']];
+let state=null,serverBase=0,perfBase=0,failed=0,wasActive=false,closedRequested=false,selected='',lastAnn=-1,annTimer=0,ruleIdx=0,lastTimeHtml='',ruleKey='';
+const pad=n=>String(n).padStart(2,'0');
+const clock=d=>Number.isFinite(d.getTime())?`${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`:'--:--:--';
+const hm=d=>clock(d).slice(0,5);
+const WD=['日','一','二','三','四','五','六'];
 function duration(ms){let s=Math.max(0,Math.ceil(ms/1000)),h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return `${pad(h)}<i class="colon">:</i>${pad(m)}<i class="colon">:</i>${pad(x)}`}
-async function refresh(){try{const r=await fetch('/api/state',{cache:'no-store'});if(!r.ok)throw Error('offline');const n=await r.json();state=n;serverBase=n.serverNowUnixMs;perfBase=performance.now();failed=0;if(n.active){wasActive=true;$('idle').classList.remove('show');if(!n.subjectConfirmed)openSubjects();else $('subjectModal').classList.remove('show')}else{$('subjectModal').classList.remove('show');$('idle').classList.add('show');$('idle').classList.remove('closed');$('idleTitle').textContent='等待下一场考试';$('idleText').textContent=n.nextExamText+'。插件会在考前自动打开此页面。';$('demo').style.display='inline-block'}render()}catch(e){failed++;if(wasActive&&failed>=2)showClosed()}}
-function showClosed(){$('idle').classList.add('show','closed');$('idleTitle').textContent='考试模式已关闭';$('idleText').textContent='本地服务已停止，其他 ClassIsland 提醒已恢复。若浏览器未自动关闭此标签，可以安全手动关闭。';$('demo').style.display='none';if(!closedRequested){closedRequested=true;setTimeout(()=>window.close(),500)}}
+function plain(ms){let s=Math.max(0,Math.floor(ms/1000));return `${pad(Math.floor(s/3600))}:${pad(Math.floor(s%3600/60))}:${pad(s%60)}`}
+const nowMs=()=>serverBase+(performance.now()-perfBase);
+
+/* ---------- 本地偏好：仅当服务器默认值未变化时沿用本地选择 ---------- */
+function pref(key,serverValue){try{const o=JSON.parse(localStorage.getItem('exam.'+key)||'null');if(o&&o.base===serverValue)return o.v}catch(e){}return serverValue}
+function setPref(key,serverValue,v){try{localStorage.setItem('exam.'+key,JSON.stringify({base:serverValue,v}))}catch(e){}}
+let theme='dark',fs=1,mode='remain',mini=false;
+try{mode=localStorage.getItem('exam.mode')||'remain';mini=localStorage.getItem('exam.mini')==='1'}catch(e){}
+if(new URLSearchParams(location.search).has('mini'))mini=true;
+function applyPrefs(){document.documentElement.dataset.theme=theme;document.documentElement.style.setProperty('--fs',fs);document.body.classList.toggle('mini',mini);$('themeBtn').textContent=(THEMES.find(x=>x[0]===theme)||THEMES[0])[1];$('modeBtn').textContent=(MODES.find(x=>x[0]===mode)||MODES[0])[1];$('miniBtn').classList.toggle('on',mini)}
+function cycleTheme(){const i=THEMES.findIndex(x=>x[0]===theme);theme=THEMES[(i+1)%THEMES.length][0];setPref('theme',state?state.theme:'dark',theme);applyPrefs()}
+function setFs(v){fs=Math.min(1.8,Math.max(.7,Math.round(v*10)/10));setPref('fs',state?state.fontScale:1,fs);applyPrefs()}
+function cycleMode(){const i=MODES.findIndex(x=>x[0]===mode);mode=MODES[(i+1)%MODES.length][0];try{localStorage.setItem('exam.mode',mode)}catch(e){}applyPrefs();lastTimeHtml=''}
+function toggleMini(){mini=!mini;try{localStorage.setItem('exam.mini',mini?'1':'0')}catch(e){}applyPrefs()}
+
+/* ---------- 网络 ---------- */
+async function post(url,body){const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','X-Exam-Token':TOKEN},body:JSON.stringify(body)});let j={};try{j=await r.json()}catch(e){}if(!r.ok||j.ok===false)throw Error(j.error||'操作失败');return j}
+async function control(action,extra){const body=Object.assign({action},extra||{});if(state&&state.pinRequired&&['stop','extend','endnow'].includes(action)){const pin=prompt('请输入管理 PIN');if(pin===null)return false;body.pin=pin}try{await post('/api/control',body);return true}catch(e){alert(e.message);return false}}
+
+async function refresh(){
+ try{
+  const r=await fetch('/api/state',{cache:'no-store'});if(!r.ok)throw Error('offline');
+  const n=await r.json();const first=state===null;state=n;serverBase=n.serverNowUnixMs;perfBase=performance.now();failed=0;
+  setConn(true);
+  theme=pref('theme',n.theme);fs=pref('fs',n.fontScale);applyPrefs();
+  document.body.classList.toggle('ro',!!n.readOnly);
+  $('footLeft').textContent=n.readOnly?'局域网只读看板 · 不能操作':(n.lanUrl?'局域网只读地址 '+n.lanUrl:'LOCALHOST ONLY · 数据不离开此电脑');
+  $('examTitle').textContent=n.title||'';
+  $('muteBtn').classList.toggle('on',!!n.muted);$('muteBtn').textContent=n.muted?'已静音':'静音';
+  handleAnnouncement(n,first);
+  renderToday(n);
+  if(n.active){
+   wasActive=true;$('idle').classList.remove('show');
+   if(!n.subjectConfirmed&&!n.readOnly)openSubjects();else $('subjectModal').classList.remove('show');
+  }else{
+   $('subjectModal').classList.remove('show');$('idle').classList.add('show');$('idle').classList.remove('closed');
+   $('idleTitle').textContent=n.canResume?'本场考试已被手动终止':'等待下一场考试';
+   $('idleText').textContent=n.canResume?n.dismissedText+' 声音已关闭。':n.nextExamText+'。插件会在考前自动打开此页面。';
+   $('demo').style.display='inline-block';$('resume').style.display=n.canResume?'inline-block':'none';
+  }
+  render();
+ }catch(e){failed++;setConn(false);if(wasActive&&failed>=2)showClosed()}
+}
+function setConn(ok){const c=$('conn');c.classList.toggle('bad',!ok);$('connText').textContent=ok?(state&&state.readOnly?'LAN 只读同步中':'CLASSISLAND 已连接'):'连接中断，正在重连…'}
+function showClosed(){$('idle').classList.add('show','closed');$('idleTitle').textContent='考试模式已关闭';$('idleCountdown').textContent='';$('idleToday').innerHTML='';$('idleText').textContent='本地服务已停止，其他 ClassIsland 提醒已恢复。若浏览器未自动关闭此标签，可以安全手动关闭。';$('demo').style.display='none';$('resume').style.display='none';if(!closedRequested){closedRequested=true;setTimeout(()=>window.close(),500)}}
+
+/* ---------- 大字播报 ---------- */
+function handleAnnouncement(n,first){
+ const a=n.announcement;if(!a)return;
+ if(a.id===lastAnn)return;
+ const fresh=(n.serverNowUnixMs-a.atUnixMs)<9000;
+ lastAnn=a.id;if(!fresh)return;
+ const el=$('announce');el.className='announce show k-'+a.kind;$('annTitle').textContent=a.title;$('annText').textContent=a.text;
+ clearTimeout(annTimer);annTimer=setTimeout(()=>el.classList.remove('show'),8000);
+}
+$('announce').onclick=()=>$('announce').classList.remove('show');
+
+/* ---------- 科目确认 ---------- */
 function openSubjects(){if($('subjectModal').classList.contains('show'))return;selected=state.subject||state.detectedSubject||state.subjects[0]||'';$('detectedSubject').textContent=state.detectedSubject||'未命名考试';const box=$('subjects');box.innerHTML='';state.subjects.forEach(name=>{const b=document.createElement('button');b.className='subject'+(name===selected?' selected':'');b.textContent=name;b.onclick=()=>{selected=name;box.querySelectorAll('button').forEach(x=>x.classList.toggle('selected',x===b));$('customSubject').classList.toggle('show',name==='其他 / 自定义');if(name==='其他 / 自定义')$('customSubject').focus()};box.appendChild(b)});$('customSubject').classList.toggle('show',selected==='其他 / 自定义');$('subjectModal').classList.add('show')}
-$('confirmSubject').onclick=async()=>{let subject=selected==='其他 / 自定义'?$('customSubject').value.trim():selected;if(!subject){$('customSubject').classList.add('show');$('customSubject').focus();return}$('confirmSubject').disabled=true;try{const r=await fetch('/api/subject',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({subject})});if(!r.ok)throw Error();state.subjectConfirmed=true;state.subject=subject;$('subjectModal').classList.remove('show');render()}catch(e){$('confirmSubject').textContent='保存失败，请重试'}finally{$('confirmSubject').disabled=false}};
-function render(){if(!state||!state.active)return;const now=serverBase+(performance.now()-perfBase),start=new Date(state.startIso),end=new Date(state.endIso),close=new Date(state.closeIso);let target=state.phase==='Armed'?start:state.phase==='Running'?end:close;$('subject').textContent=state.subject||state.detectedSubject||'考试';$('detected').textContent=state.demo?'90 秒全链路演练 · 所有提醒均真实触发':`课表识别：${state.detectedSubject}　·　${state.demo?'演练':'自动模式'}`;$('phaseLabel').textContent=state.phaseText;$('time').innerHTML=duration(target-now);$('time').classList.toggle('ended',state.phase==='Cooldown');$('phaseCode').textContent=state.phase==='Armed'?'PREPARATION / 考前准备':state.phase==='Running'?'EXAM IN PROGRESS / 考试进行中':'COMPLETED / 等待自动关闭';$('progressCaption').textContent=state.phase==='Armed'?'考前准备进度':state.phase==='Running'?'本场考试进度':'自动关闭进度';let p=state.progress;if(target-now>0&&target-state.serverNowUnixMs>0)p=Math.min(1,Math.max(0,state.progress+(now-state.serverNowUnixMs)/(target-state.serverNowUnixMs)*(1-state.progress)));else if(now>=target)p=1;$('percent').textContent=(p*100).toFixed(1)+'%';$('fill').style.width=(p*100)+'%';$('schedule').textContent=clock(start).slice(0,5)+' — '+clock(end).slice(0,5);$('closeAt').textContent=state.phase==='Cooldown'?`将于 ${clock(close)} 自动关闭`:`结束后自动关闭 · ${clock(close)}`;$('offset').textContent=state.clockOffsetSeconds==null?'ClassIsland 校时已应用 · 每秒同步':`应用时间偏移 ${state.clockOffsetSeconds>=0?'+':''}${state.clockOffsetSeconds.toFixed(1)} 秒 · 每秒同步`;$('tickStart').textContent=state.phase==='Armed'?'进入准备':state.phase==='Running'?clock(start):clock(end);$('tickEnd').textContent=state.phase==='Armed'?clock(start):state.phase==='Running'?clock(end):clock(close);$('events').innerHTML=(state.events||[]).slice(0,4).map(x=>`<div class="event"></div>`).join('');[...$('events').children].forEach((el,i)=>el.textContent=state.events[i]);}
+$('confirmSubject').onclick=async()=>{let subject=selected==='其他 / 自定义'?$('customSubject').value.trim():selected;if(!subject){$('customSubject').classList.add('show');$('customSubject').focus();return}$('confirmSubject').disabled=true;try{await post('/api/subject',{subject});state.subjectConfirmed=true;state.subject=subject;$('subjectModal').classList.remove('show');render()}catch(e){$('confirmSubject').textContent='保存失败，请重试'}finally{$('confirmSubject').disabled=false}};
+
+/* ---------- 渲染 ---------- */
+function statusTag(s){return {running:'进行中',done:'已结束',dismissed:'已终止',upcoming:'待开始'}[s]||''}
+function renderToday(n){
+ for(const id of ['today','idleToday']){
+  const box=$(id);box.innerHTML='';
+  if(!n.today||!n.today.length){const d=document.createElement('div');d.className='today-item';d.textContent='今天没有考试安排';box.appendChild(d);continue}
+  n.today.forEach(t=>{const d=document.createElement('div');d.className='today-item '+t.status;const a=document.createElement('span');a.textContent=`${hm(new Date(t.startIso))}—${hm(new Date(t.endIso))}  ${t.subject}`;const b=document.createElement('span');b.className='tag';b.textContent=statusTag(t.status);d.append(a,b);box.appendChild(d)});
+ }
+}
+function renderMarkers(s,target,from){
+ const key=JSON.stringify(s.markers.map(m=>[m.f,m.kind]))+s.phase;
+ const box=$('markers');
+ if(box.dataset.key!==key){box.dataset.key=key;box.innerHTML='';s.markers.forEach(m=>{const e=document.createElement('i');e.className='marker '+m.kind;e.style.left=(m.f*100)+'%';e.title=m.label;e.dataset.f=m.f;box.appendChild(e)})}
+}
+function render(){
+ const n=new Date(nowMs());
+ $('nowClock').textContent=clock(n);$('nowDate').textContent=`${n.getMonth()+1}月${n.getDate()}日 周${WD[n.getDay()]}`;
+ if(!state)return;
+ if(!state.active){
+  const next=state.nextStartIso?new Date(state.nextStartIso):null;
+  const left=next?next.getTime()-nowMs():0;
+  $('idleCountdown').textContent=(!state.canResume&&next&&left>0)?plain(left):'';
+  document.body.classList.remove('warn','danger');
+  return;
+ }
+ const s=state,now=nowMs(),start=new Date(s.startIso),end=new Date(s.endIso),close=new Date(s.closeIso);
+ let target=s.phase==='Armed'?start:s.phase==='Running'?end:close;
+ const remain=target-now;
+ $('subject').textContent=s.subject||s.detectedSubject||'考试';
+ $('detected').textContent=s.demo?'90 秒全链路演练 · 所有提醒均真实触发':`课表识别：${s.detectedSubject}${s.title?'　·　'+s.title:''}${s.room?'　·　'+s.room:''}`;
+ $('motto').textContent=s.phase==='Armed'?s.motto:'';
+ $('phaseLabel').textContent=s.phaseText+(s.extendedMinutes?`（已延时 ${s.extendedMinutes} 分钟）`:'');
+ /* 主时间：剩余 / 已用 / 当前 */
+ let html,label=s.phaseText;
+ if(mode==='clock'){html=clock(new Date(now)).replace(/:/g,'<i class="colon">:</i>');label='当前时间'}
+ else if(mode==='elapsed'&&s.phase==='Running'){html=duration(now-start);label='已用时间'}
+ else html=duration(remain);
+ if(label!==s.phaseText)$('phaseLabel').textContent=label+(s.extendedMinutes?`（已延时 ${s.extendedMinutes} 分钟）`:'');
+ if(html!==lastTimeHtml){$('time').innerHTML=html;lastTimeHtml=html}
+ /* 渐进警示 */
+ const mins=remain/60000;let lvl='';
+ if(s.phase==='Running'){if(s.dangerMinutes>0&&mins<=s.dangerMinutes)lvl='danger';else if(s.warnMinutes>0&&mins<=s.warnMinutes)lvl='warn'}
+ $('time').classList.toggle('ended',s.phase==='Cooldown');$('time').classList.toggle('warn',lvl==='warn');$('time').classList.toggle('danger',lvl==='danger');
+ document.body.classList.toggle('warn',lvl==='warn');document.body.classList.toggle('danger',lvl==='danger');
+ $('phaseCode').textContent=s.phase==='Armed'?'PREPARATION / 考前准备':s.phase==='Running'?'EXAM IN PROGRESS / 考试进行中':'COMPLETED / 等待自动关闭';
+ $('progressCaption').textContent=s.phase==='Armed'?'考前准备进度':s.phase==='Running'?'本场考试进度':'自动关闭进度';
+ let p=s.progress;
+ if(remain>0&&target-s.serverNowUnixMs>0)p=Math.min(1,Math.max(0,s.progress+(now-s.serverNowUnixMs)/(target-s.serverNowUnixMs)*(1-s.progress)));else if(now>=target)p=1;
+ $('percent').textContent=(p*100).toFixed(1)+'%';$('fill').style.width=(p*100)+'%';
+ renderMarkers(s);
+ [...$('markers').children].forEach(m=>m.classList.toggle('passed',parseFloat(m.dataset.f)<=p));
+ $('schedule').textContent=hm(start)+' — '+hm(end);
+ const venue=[s.room,s.invigilator?'监考：'+s.invigilator:''].filter(Boolean).join(' · ');$('venue').textContent=venue;$('venue').style.display=venue?'block':'none';
+ $('closeAt').textContent=s.phase==='Cooldown'?`将于 ${clock(close)} 自动关闭`:`结束后自动关闭 · ${clock(close)}`;
+ $('offset').textContent=s.clockOffsetSeconds==null?'ClassIsland 校时已应用 · 每秒同步':`应用时间偏移 ${s.clockOffsetSeconds>=0?'+':''}${s.clockOffsetSeconds.toFixed(1)} 秒 · 每秒同步`;
+ $('tickStart').textContent=s.phase==='Armed'?'进入准备':s.phase==='Running'?clock(start):clock(end);
+ $('tickEnd').textContent=s.phase==='Armed'?clock(start):s.phase==='Running'?clock(end):clock(close);
+ /* 提示胶囊：节奏、入场截止、允许离场 */
+ const chips=[];
+ if(s.phase==='Running'&&s.pacingText)chips.push(['pace','当前阶段 · '+s.pacingText]);
+ if(s.lateEntryIso&&s.phase!=='Cooldown'){const t=new Date(s.lateEntryIso);chips.push([now>=t?'off':'on',(now>=t?'入场已截止 ':'入场截止 ')+hm(t)])}
+ if(s.earliestLeaveIso&&s.phase!=='Cooldown'){const t=new Date(s.earliestLeaveIso);chips.push([now>=t?'on':'',(now>=t?'已可交卷离场 ':'最早交卷离场 ')+hm(t)])}
+ if(s.muted)chips.push(['off','已静音']);
+ const ck=JSON.stringify(chips);if($('chips').dataset.k!==ck){$('chips').dataset.k=ck;$('chips').innerHTML='';chips.forEach(c=>{const e=document.createElement('span');e.className='chip '+c[0];e.textContent=c[1];$('chips').appendChild(e)})}
+ /* 结束总结 */
+ const sm=$('summary');sm.classList.toggle('show',s.phase==='Cooldown');
+ if(s.phase==='Cooldown'){const used=Math.max(0,Math.round((end-start)/60000));$('summaryText').innerHTML=`<b>${esc(s.subject)}</b> 实际用时 <b>${Math.floor(used/60)?Math.floor(used/60)+' 小时 ':''}${used%60} 分钟</b>${s.extendedMinutes?`（含延时 ${s.extendedMinutes} 分钟）`:''}${s.endedEarly?'，已提前结束':''}。本场共触发 <b>${s.firedCount}</b> 次提醒。<br>请立即停笔，按顺序整理试卷，等待监考老师收卷。`}
+ /* 日志 */
+ const ev=(s.events||[]).slice(0,4);$('events').innerHTML='';ev.forEach(x=>{const d=document.createElement('div');d.className='event';d.textContent=x;$('events').appendChild(d)});
+ /* 守则 */
+ const rules=s.rules||[];$('rulesBlock').style.display=rules.length?'block':'none';
+ if(rules.length&&ruleKey!==rules.join('|')){ruleKey=rules.join('|');ruleIdx=0;$('rule').textContent=rules[0]}
+}
+function esc(t){return String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+setInterval(()=>{const r=state&&state.rules;if(!r||r.length<2)return;const el=$('rule');el.classList.add('fade');setTimeout(()=>{ruleIdx=(ruleIdx+1)%r.length;el.textContent=r[ruleIdx];el.classList.remove('fade')},400)},8000);
+
+/* ---------- 交互 ---------- */
 async function fullscreen(){try{if(!document.fullscreenElement)await document.documentElement.requestFullscreen();else await document.exitFullscreen()}catch(e){}}
-$('fullscreen').onclick=fullscreen;document.addEventListener('keydown',e=>{if(e.key.toLowerCase()==='f'&&!/INPUT/.test(e.target.tagName))fullscreen()});$('stop').onclick=async()=>{if(!confirm('确定停止当前考试模式？这会立即恢复其他 ClassIsland 提醒。'))return;await fetch('/api/control',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'stop'})});showClosed()};$('demo').onclick=async()=>{await fetch('/api/control',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'demo'})});refresh()};refresh();setInterval(refresh,1000);(function frame(){render();requestAnimationFrame(frame)})();
+$('fullscreen').onclick=fullscreen;$('themeBtn').onclick=cycleTheme;$('modeBtn').onclick=cycleMode;$('miniBtn').onclick=toggleMini;
+$('fsUp').onclick=()=>setFs(fs+.1);$('fsDown').onclick=()=>setFs(fs-.1);
+$('muteBtn').onclick=async()=>{await control('mute',{on:!(state&&state.muted)});refresh()};
+$('stop').onclick=async()=>{if(!confirm('确定终止当前考试模式？\n\n· 铃声和语音会立即关闭\n· 本场考试今天不会再次触发\n· 其他 ClassIsland 提醒会立即恢复'))return;if(await control('stop'))showClosed()};
+$('moreBtn').onclick=e=>{e.stopPropagation();$('menu').classList.toggle('show')};
+document.addEventListener('click',()=>$('menu').classList.remove('show'));
+document.querySelectorAll('#menu [data-x]').forEach(b=>b.onclick=async()=>{if(await control('extend',{minutes:+b.dataset.x}))refresh()});
+$('endNow').onclick=async()=>{if(!confirm('确定提前结束本场考试？将立即进入结束流程并播放结束铃。'))return;if(await control('endnow'))refresh()};
+$('openLog').onclick=()=>window.open('/api/log','_blank');
+$('demo').onclick=async()=>{await control('demo');refresh()};
+$('resume').onclick=async()=>{await control('resume');refresh()};
+document.addEventListener('keydown',e=>{if(/INPUT|TEXTAREA/.test(e.target.tagName)||e.ctrlKey||e.metaKey||e.altKey)return;
+ switch(e.key.toLowerCase()){case'f':fullscreen();break;case'm':toggleMini();break;case't':cycleTheme();break;case'd':cycleMode();break;case's':if(!document.body.classList.contains('ro'))$('muteBtn').click();break;case'+':case'=':setFs(fs+.1);break;case'-':case'_':setFs(fs-.1);break;case'escape':$('menu').classList.remove('show');$('announce').classList.remove('show');break}});
+applyPrefs();refresh();setInterval(refresh,1000);(function frame(){render();requestAnimationFrame(frame)})();
 </script>
 </body></html>

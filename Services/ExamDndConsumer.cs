@@ -8,8 +8,8 @@ using Microsoft.Extensions.Logging;
 
 namespace ExamMode.Services;
 
-/// <summary>先于主界面消费者接收提醒；考试期间拦下来源并非本次考试提醒的请求。</summary>
-public sealed class ExamDndConsumer(ExamEngine engine, ILogger<ExamDndConsumer> logger) : INotificationConsumer, IHostedService
+/// <summary>先于主界面消费者接收提醒；考试期间拦下来源并非本次考试提醒的请求（白名单来源除外）。</summary>
+public sealed class ExamDndConsumer(ExamEngine engine, SettingsStore store, ILogger<ExamDndConsumer> logger) : INotificationConsumer, IHostedService
 {
     private const BindingFlags Flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
     private static readonly PropertyInfo? CompletedProperty = typeof(NotificationRequest).GetProperty("CompletedTokenSource", Flags);
@@ -28,6 +28,7 @@ public sealed class ExamDndConsumer(ExamEngine engine, ILogger<ExamDndConsumer> 
             {
                 if (!engine.IsSuppressionActive || ExamDndBypass.IsActive) { PassThrough(ticket); continue; }
                 var source = SourceProperty?.GetValue(ticket.Request) is Guid id ? id.ToString() : "unknown";
+                if (IsAllowed(source)) { PassThrough(ticket); continue; }
                 // 先完成请求，防止 ticket.Cancel 触发宿主重新排队；再取消正在播放的票据。
                 if (CompletedProperty?.GetValue(ticket.Request) is CancellationTokenSource completed)
                 {
@@ -40,9 +41,16 @@ public sealed class ExamDndConsumer(ExamEngine engine, ILogger<ExamDndConsumer> 
                     logger.LogWarning("当前 ClassIsland 未公开 CompletedTokenSource，提醒拦截进入兼容模式");
                     try { ticket.Cancel(); } catch { /* ignored */ }
                 }
+                engine.NoteBlocked(source);
             }
             catch (Exception ex) { logger.LogWarning(ex, "处理考试免打扰提醒失败"); }
         }
+    }
+
+    private bool IsAllowed(string source)
+    {
+        if (source == "unknown") return false;
+        return Parsing.Terms(store.Settings.DndAllowList).Any(x => string.Equals(x.Trim('{', '}'), source, StringComparison.OrdinalIgnoreCase));
     }
 
     private void PassThrough(NotificationPlayingTicket ticket)

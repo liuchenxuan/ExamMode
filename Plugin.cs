@@ -19,9 +19,12 @@ public sealed class Plugin : PluginBase
         Directory.CreateDirectory(PluginConfigFolder);
         services.AddSingleton(sp => new SettingsStore(PluginConfigFolder, sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<SettingsStore>>()));
         services.AddSingleton(sp => sp.GetRequiredService<SettingsStore>().Settings);
+        services.AddSingleton<ExamJournal>();
         services.AddSingleton<ExamScanner>();
+        services.AddSingleton<SelfCheck>();
         services.AddSingleton<BellService>();
         AddSharedNotificationProvider<ExamNotificationProvider>(services);
+        services.AddSingleton<IExamNotifier>(sp => sp.GetRequiredService<ExamNotificationProvider>());
         services.AddSingleton<ExamWebServer>();
         services.AddSingleton<ExamEngine>();
         services.AddHostedService(sp => sp.GetRequiredService<ExamEngine>());

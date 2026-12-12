@@ -74,4 +74,28 @@ public sealed class SettingsStore
         }
         catch (Exception ex) { _logger.LogWarning(ex, "考试模式配置保存失败"); }
     }
+
+    /// <summary>导出当前配置到任意位置。</summary>
+    public void Export(string path)
+    {
+        Flush();
+        File.WriteAllText(path, JsonSerializer.Serialize(Settings, JsonOptions));
+    }
+
+    /// <summary>导入配置；格式错误时抛出异常且不改动当前配置。</summary>
+    public void Import(string path)
+    {
+        var loaded = JsonSerializer.Deserialize<ExamSettings>(File.ReadAllText(path), JsonOptions)
+                     ?? throw new InvalidDataException("配置文件为空");
+        try { File.Copy(_path, Path.Combine(ConfigFolder, "Settings.before-import.json"), true); } catch { /* first run */ }
+        Settings.CopyFrom(loaded);
+        Flush();
+    }
+
+    public void ResetToDefaults()
+    {
+        try { File.Copy(_path, Path.Combine(ConfigFolder, "Settings.before-reset.json"), true); } catch { /* first run */ }
+        Settings.CopyFrom(new ExamSettings());
+        Flush();
+    }
 }

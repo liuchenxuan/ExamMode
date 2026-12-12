@@ -6,9 +6,14 @@
     <EnableDynamicLoading>true</EnableDynamicLoading>
     <AssemblyName>ExamMode</AssemblyName>
     <RootNamespace>ExamMode</RootNamespace>
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
     <CreateCipx>false</CreateCipx>
   </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="tests/**" />
+    <EmbeddedResource Remove="tests/**" />
+    <None Remove="tests/**" />
+  </ItemGroup>
   <ItemGroup>
     <PackageReference Include="ClassIsland.PluginSdk" Version="2.0.4" ExcludeAssets="runtime;native" />
   </ItemGroup>
@@ -16,6 +21,7 @@
     <EmbeddedResource Include="Web\index.html" />
     <None Update="manifest.yml"><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></None>
     <None Update="README.md"><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></None>
+    <None Update="README.FUTURE.md"><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></None>
     <None Update="icon.png"><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></None>
   </ItemGroup>
 </Project>
