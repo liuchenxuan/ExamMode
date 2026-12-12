@@ -1,0 +1,8 @@
+id: community.exammode
+name: 考试模式
+version: 1.0.0.0
+apiVersion: 2.0.0.0
+author: ExamMode Contributors
+description: 自动识别课表周测，提供全屏考试时钟、多轮语音与横幅提醒、铃声及考试免打扰。
+entranceAssembly: ExamMode.dll
+url: https://github.com/ClassIsland/PluginTemplate2

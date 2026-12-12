@@ -1,0 +1,48 @@
+using ClassIsland.Core;
+using ClassIsland.Core.Abstractions;
+using ClassIsland.Core.Abstractions.Services.NotificationProviders;
+using ClassIsland.Core.Attributes;
+using ClassIsland.Core.Extensions.Registry;
+using ExamMode.Services;
+using ExamMode.Views;
+using ClassIsland.Shared;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+
+namespace ExamMode;
+
+[PluginEntrance]
+public sealed class Plugin : PluginBase
+{
+    public override void Initialize(HostBuilderContext context, IServiceCollection services)
+    {
+        Directory.CreateDirectory(PluginConfigFolder);
+        services.AddSingleton(sp => new SettingsStore(PluginConfigFolder, sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<SettingsStore>>()));
+        services.AddSingleton(sp => sp.GetRequiredService<SettingsStore>().Settings);
+        services.AddSingleton<ExamScanner>();
+        services.AddSingleton<BellService>();
+        AddSharedNotificationProvider<ExamNotificationProvider>(services);
+        services.AddSingleton<ExamWebServer>();
+        services.AddSingleton<ExamEngine>();
+        services.AddHostedService(sp => sp.GetRequiredService<ExamEngine>());
+        services.AddSingleton<ExamDndConsumer>();
+        services.AddHostedService(sp => sp.GetRequiredService<ExamDndConsumer>());
+        services.AddSettingsPage<ExamSettingsPage>();
+        AppBase.Current.AppStopping += (_, _) =>
+        {
+            if (IAppHost.Host?.Services.GetService(typeof(SettingsStore)) is SettingsStore store) store.Flush();
+        };
+    }
+
+    private static void AddSharedNotificationProvider<T>(IServiceCollection services) where T : NotificationProviderBase
+    {
+        services.AddNotificationProvider<T>();
+        for (var i = services.Count - 1; i >= 0; i--)
+        {
+            var d = services[i];
+            if (d.ServiceType == typeof(IHostedService) && d.ImplementationType == typeof(T)) services.RemoveAt(i);
+        }
+        services.AddSingleton<T>();
+        services.AddSingleton<IHostedService>(sp => sp.GetRequiredService<T>());
+    }
+}
