@@ -81,7 +81,7 @@ internal static class LocalCert
     }
 }
 
-public sealed class ExamWebServer(SettingsStore store, OverviewHub overview, ILogger<ExamWebServer> logger)
+public sealed class ExamWebServer(SettingsStore store, OverviewHub overview, ILogger<ExamWebServer> logger, ExamScanner scanner, ExamJournal journal, AuditLog audit)
 {
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
     private readonly SemaphoreSlim _lifecycle = new(1, 1);
@@ -94,7 +94,9 @@ public sealed class ExamWebServer(SettingsStore store, OverviewHub overview, ILo
     private Task? _acceptTask;
     private X509Certificate2? _cert;
     private bool _tls;
-    private string? _html, _remoteHtml, _lookupHtml, _overviewHtml, _annualHtml;
+    private string? _html, _remoteHtml, _lookupHtml, _overviewHtml, _annualHtml, _studioHtml;
+    private StudioApi? _studio;
+    private StudioApi Studio => _studio ??= new StudioApi(store, scanner, journal, audit);
     private long _lastClientTicks;
     private long _lastOpenTicks;
     private int _reopenAttempts;
@@ -247,6 +249,17 @@ public sealed class ExamWebServer(SettingsStore store, OverviewHub overview, ILo
             return;
         }
 
+        if (request.Method == "GET" && (path is "/studio" or "/studio/"))
+        {
+            if (!isLocal) { await WriteAsync(stream, 403, "text/plain; charset=utf-8", "工作室仅限本机访问", token); return; }
+            await WriteAsync(stream, 200, "text/html; charset=utf-8", LoadStudioHtml(), token);
+            return;
+        }
+        if (request.Method == "GET" && (path.StartsWith("/api/v14/", StringComparison.Ordinal) || path.StartsWith("/api/studio/", StringComparison.Ordinal) || path.StartsWith("/api/planner", StringComparison.Ordinal)))
+        {
+            var res = Studio.Handle("GET", path, query, request.Body, isLocal, _engine);
+            if (res is not null) { await WriteAsync(stream, res.Status, res.Type, res.Body, token, res.Extra); return; }
+        }
         if (request.Method == "GET")
         {
             switch (path)
@@ -277,7 +290,7 @@ public sealed class ExamWebServer(SettingsStore store, OverviewHub overview, ILo
                     dto.LanUrl = isLocal ? LanUrl : "";
                     dto.RemoteUrl = isLocal ? RemoteUrl : "";
                     dto.Https = _tls;
-                    if (!isLocal) dto.Incidents = [];   // 考场事件含座位号与说明，不向局域网只读看板暴露
+                    if (!isLocal) { dto.Incidents = []; dto.V14.Away = []; }   // 考场事件含座位号与说明，不向局域网只读看板暴露
                     await WriteAsync(stream, 200, json, JsonSerializer.Serialize(dto, JsonOptions), token);
                     return;
                 }
@@ -412,6 +425,11 @@ public sealed class ExamWebServer(SettingsStore store, OverviewHub overview, ILo
                 await WriteAsync(stream, 403, json, "{\"ok\":false,\"error\":\"请求被拒绝\"}", token);
                 return;
             }
+            if (path.StartsWith("/api/v14/", StringComparison.Ordinal) || path.StartsWith("/api/studio/", StringComparison.Ordinal) || path.StartsWith("/api/planner", StringComparison.Ordinal))
+            {
+                var res = Studio.Handle("POST", path, query, request.Body, true, _engine);
+                if (res is not null) { await WriteAsync(stream, res.Status, res.Type, res.Body, token, res.Extra); return; }
+            }
             if (path == "/api/subject")
             {
                 using var doc = JsonDocument.Parse(request.Body);
@@ -494,7 +512,9 @@ public sealed class ExamWebServer(SettingsStore store, OverviewHub overview, ILo
         "rollback" => Access.Admin,
         "stop" or "endnow" or "resume" or "pause" or "unpause" => Access.Academic,
         "extend" => minutes > threshold ? Access.Academic : Access.Invigilator,
-        "incident" or "ticker" or "correction" or "page" => Access.Invigilator,
+        "incident" or "ticker" or "correction" or "page" or "quick" or "notice" or "noticeclear" or "corrEdit" or "corrRevoke" or "corrPin" or "away" or "awayEnd" or "setEnd" or "undo" or "incidents" => Access.Invigilator,
+        "adjust" => Math.Abs(minutes) > threshold ? Access.Academic : Access.Invigilator,
+        "cancel" => Access.Academic,
         _ => Access.None
     };
 
@@ -515,6 +535,7 @@ public sealed class ExamWebServer(SettingsStore store, OverviewHub overview, ILo
             actor = "看板·" + check.Actor;
         }
         string Str(string name) => root.TryGetProperty(name, out var v) ? v.GetString() ?? "" : "";
+        int Int(string name, int d) => root.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var i) ? i : d;
         try
         {
             switch (action)
@@ -542,6 +563,19 @@ public sealed class ExamWebServer(SettingsStore store, OverviewHub overview, ILo
                 case "incident": engine.AddIncident(Str("type"), Str("note"), Str("seat"), actor); break;
                 case "ticker": engine.SetTicker(Str("text"), actor); break;
                 case "correction": engine.PostCorrection(Str("text"), actor); break;
+                case "quick": engine.StartQuick(Str("subject"), Int("minutes", 45), Int("delay", 0)); break;
+                case "notice": engine.PostNotice(Str("text"), Str("level"), Int("seconds", 0), actor); break;
+                case "noticeclear": engine.ClearNotice(Int("id", 0), actor); break;
+                case "corrEdit": engine.EditCorrection(Int("id", 0), Str("text"), actor); break;
+                case "corrRevoke": engine.RevokeCorrection(Int("id", 0), actor); break;
+                case "corrPin": engine.PinCorrection(Int("id", 0), root.TryGetProperty("on", out var pinOn) && pinOn.ValueKind == JsonValueKind.True, actor); break;
+                case "away": engine.StartAway(Str("seat"), Str("kind"), actor); break;
+                case "awayEnd": engine.EndAway(Str("seat"), actor); break;
+                case "adjust": engine.AdjustEnd(minutes, actor); break;
+                case "setEnd": engine.SetEndAt(Str("hhmm"), actor); break;
+                case "undo": engine.Undo(actor); break;
+                case "incidents": engine.AddIncidents(Str("type"), Str("note"), Str("seats"), actor); break;
+                case "cancel": engine.CancelUpcoming(Str("id"), Str("reason"), actor); break;
                 default: return new(false, "未知操作");
             }
             return new(true, "");
@@ -596,7 +630,18 @@ public sealed class ExamWebServer(SettingsStore store, OverviewHub overview, ILo
         return reader.ReadToEnd();
     }
 
-    private string LoadHtml() => (_html ??= ReadResource("Web.index.html")).Replace("__EXAM_TOKEN__", _token, StringComparison.Ordinal);
+    private string LoadHtml()
+    {
+        if (_html is null)
+        {
+            var h = ReadResource("Web.index.html");
+            var i = h.LastIndexOf("</body>", StringComparison.OrdinalIgnoreCase);
+            var layer = "<style>" + ReadResource("Web.v14.css") + "</style><script>" + ReadResource("Web.v14.js") + "</script>";
+            _html = i >= 0 ? h.Insert(i, layer) : h + layer;
+        }
+        return _html.Replace("__EXAM_TOKEN__", _token, StringComparison.Ordinal);
+    }
+    private string LoadStudioHtml() => (_studioHtml ??= ReadResource("Web.studio.html")).Replace("__EXAM_TOKEN__", _token, StringComparison.Ordinal);
     private string LoadRemoteHtml() => _remoteHtml ??= ReadResource("Web.remote.html");
     private string LoadLookupHtml() => _lookupHtml ??= ReadResource("Web.lookup.html");
     private string LoadOverviewHtml() => _overviewHtml ??= ReadResource("Web.overview.html");

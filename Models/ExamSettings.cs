@@ -180,6 +180,39 @@ public sealed class ExamSettings : INotifyPropertyChanged
     private string _smtpFrom = "";
     private string _smtpTo = "";
 
+    // —— v1.4：可视化周计划、看板设计、工作室 ——
+    private string _weeklyPlanJson = "";
+    private string _weeklyPlanBackup = "";
+    private bool _plannerMigrated;
+    private string _v14Json = "";
+    private string _uiMode = "simple";
+    private string _className = "";
+    private int _punctualToleranceMinutes = 2;
+    private string _exportHeader = "";
+    private string _exportFooter = "";
+    private string _paperSize = "A4";
+    private string _favoriteSettings = "";
+    private int _backupKeep = 20;
+    private bool _studentDataConsent;
+    private int _awayLimitMinutes = 5;
+    private bool _sessionRecovery = true;
+
+    public string WeeklyPlanJson { get => _weeklyPlanJson; set => Set(ref _weeklyPlanJson, value ?? ""); }
+    public string WeeklyPlanBackup { get => _weeklyPlanBackup; set => Set(ref _weeklyPlanBackup, value ?? ""); }
+    public bool PlannerMigrated { get => _plannerMigrated; set => Set(ref _plannerMigrated, value); }
+    public string V14Json { get => _v14Json; set => Set(ref _v14Json, value ?? ""); }
+    public string UiMode { get => _uiMode; set => Set(ref _uiMode, value == "pro" ? "pro" : "simple"); }
+    public string ClassName { get => _className; set => Set(ref _className, (value ?? "").Trim()); }
+    public int PunctualToleranceMinutes { get => _punctualToleranceMinutes; set => Set(ref _punctualToleranceMinutes, Math.Clamp(value, 1, 10)); }
+    public string ExportHeader { get => _exportHeader; set => Set(ref _exportHeader, value ?? ""); }
+    public string ExportFooter { get => _exportFooter; set => Set(ref _exportFooter, value ?? ""); }
+    public string PaperSize { get => _paperSize; set => Set(ref _paperSize, value is "A5" or "compact" ? value : "A4"); }
+    public string FavoriteSettings { get => _favoriteSettings; set => Set(ref _favoriteSettings, value ?? ""); }
+    public int BackupKeep { get => _backupKeep; set => Set(ref _backupKeep, Math.Clamp(value, 3, 200)); }
+    public bool StudentDataConsent { get => _studentDataConsent; set => Set(ref _studentDataConsent, value); }
+    public int AwayLimitMinutes { get => _awayLimitMinutes; set => Set(ref _awayLimitMinutes, Math.Clamp(value, 1, 60)); }
+    public bool SessionRecovery { get => _sessionRecovery; set => Set(ref _sessionRecovery, value); }
+
     public bool Enabled { get => _enabled; set => Set(ref _enabled, value); }
     public string Keywords { get => _keywords; set => Set(ref _keywords, value ?? ""); }
     public string ExcludeKeywords { get => _excludeKeywords; set => Set(ref _excludeKeywords, value ?? ""); }

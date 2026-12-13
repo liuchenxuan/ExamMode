@@ -102,6 +102,7 @@ public sealed class UpdateChecker(SettingsStore store, ILogger<UpdateChecker> lo
             var url = doc.RootElement.TryGetProperty("html_url", out var u) ? u.GetString() ?? "" : "";
             var parsed = Version.TryParse(tag.TrimStart('v', 'V'), out var latest) ? latest : null;
             var has = parsed is not null && parsed > Current;
+            if (has) { try { UpdateGuard.Backup(store, tag); } catch { /* 备份失败不影响更新提示 */ } }
             return Last = new Result(true, has, tag, url, has ? $"发现新版本 {tag}（当前 {Current.ToString(3)}）" : $"已是最新版本（{Current.ToString(3)}）");
         }
         catch (Exception ex)

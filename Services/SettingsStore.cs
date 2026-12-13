@@ -163,6 +163,7 @@ public sealed class SettingsStore
                 File.WriteAllText(temp, json);
                 File.Move(temp, _path, true);
                 History.RecordIfChanged(json, reason ?? _pendingReason);
+                RotateBackup(json);
                 _pendingReason = "修改设置";
             }
         }
@@ -195,16 +196,52 @@ public sealed class SettingsStore
         Convert.ToBase64String(HMACSHA256.HashData(SigningKey(passphrase), Encoding.UTF8.GetBytes(JsonSerializer.Serialize(settings, CompactOptions))));
 
     /// <summary>导出为带 HMAC 签名的配置包。若设置了「签名口令」，则只有知道口令的人才能生成有效签名。</summary>
-    public void Export(string path)
+    /// <summary>含口令哈希 / 密码的敏感字段：导出默认不包含，导入时保留本机原值（SEC-06）。</summary>
+    public static readonly string[] SecretNames =
+    [
+        nameof(ExamSettings.StopPin), nameof(ExamSettings.AcademicPin), nameof(ExamSettings.AdminPin), nameof(ExamSettings.ExtendConfirmCode),
+        nameof(ExamSettings.SignPassphrase), nameof(ExamSettings.RemotePin), nameof(ExamSettings.OverviewToken),
+        nameof(ExamSettings.SmtpPassword), nameof(ExamSettings.LogArchivePassword)
+    ];
+
+    private ExamSettings CloneWithoutSecrets()
+    {
+        var clone = new ExamSettings();
+        clone.CopyFrom(Settings);
+        foreach (var n in SecretNames) typeof(ExamSettings).GetProperty(n)?.SetValue(clone, "");
+        return clone;
+    }
+
+    private DateTime _lastBackup = DateTime.MinValue;
+
+    /// <summary>配置按数量轮转备份（REL-07）：至多每 10 分钟一份，保留最近 BackupKeep 份。</summary>
+    private void RotateBackup(string json)
+    {
+        try
+        {
+            if ((DateTime.Now - _lastBackup).TotalMinutes < 10) return;
+            _lastBackup = DateTime.Now;
+            var dir = Path.Combine(ConfigFolder, "Backups");
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(Path.Combine(dir, $"Settings-{DateTime.Now:yyyyMMdd-HHmmss}.json"), json);
+            foreach (var old in Directory.GetFiles(dir, "Settings-*.json").OrderByDescending(x => x).Skip(Math.Max(3, Settings.BackupKeep)))
+                File.Delete(old);
+        }
+        catch { /* 备份失败不影响主流程 */ }
+    }
+
+    public void Export(string path, bool includeSecrets = false)
     {
         Flush();
+        var exported = includeSecrets ? Settings : CloneWithoutSecrets();
         var envelope = new JsonObject
         {
             ["format"] = "exammode-config",
             ["pluginVersion"] = typeof(SettingsStore).Assembly.GetName().Version?.ToString(3),
             ["exportedAt"] = DateTime.Now.ToString("O"),
-            ["settings"] = JsonNode.Parse(JsonSerializer.Serialize(Settings, CompactOptions)),
-            ["signature"] = Sign(Settings, Settings.SignPassphrase)
+            ["settings"] = JsonNode.Parse(JsonSerializer.Serialize(exported, CompactOptions)),
+            ["signature"] = Sign(exported, Settings.SignPassphrase),
+            ["includesSecrets"] = includeSecrets
         };
         File.WriteAllText(path, envelope.ToJsonString(JsonOptions));
     }
@@ -236,9 +273,11 @@ public sealed class SettingsStore
             status = ImportStatus.OkUnsigned; message = "这是没有签名的旧格式配置，无法校验是否被篡改";
         }
         try { File.Copy(_path, Path.Combine(ConfigFolder, "Settings.before-import.json"), true); } catch { /* first run */ }
-        var keepPassphrase = Settings.SignPassphrase;
+        var keepSecrets = SecretNames.ToDictionary(n => n, n => typeof(ExamSettings).GetProperty(n)?.GetValue(Settings) as string ?? "");
         Settings.CopyFrom(loaded);
-        Settings.SignPassphrase = keepPassphrase;
+        foreach (var (n, v) in keepSecrets)
+            if (n == nameof(ExamSettings.SignPassphrase) || string.IsNullOrEmpty(typeof(ExamSettings).GetProperty(n)?.GetValue(Settings) as string))
+                typeof(ExamSettings).GetProperty(n)?.SetValue(Settings, v);
         Settings.SchemaVersion = ExamSettings.CurrentSchema;
         Settings.SetupDone = true;
         Flush("导入配置");

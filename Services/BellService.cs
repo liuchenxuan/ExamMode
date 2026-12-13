@@ -53,7 +53,7 @@ public sealed class BellService(IAudioService audio, SettingsStore store, ILogge
                 try
                 {
                     // 必须 await：调用方只有在这里返回后才发送开考/结束提示。
-                    await audio.PlayAudioAsync(path, s.BellVolume, link.Token);
+                    await audio.PlayAudioAsync(path, V14Audio.Scale(s.BellVolume), link.Token);
                 }
                 catch (OperationCanceledException) when (cap.IsCancellationRequested && !cts.IsCancellationRequested) { /* 到达最大时长，视为正常播放完毕 */ }
                 if (i < repeat - 1) await Task.Delay(450, cts.Token);

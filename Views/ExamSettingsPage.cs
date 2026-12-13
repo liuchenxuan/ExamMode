@@ -207,7 +207,7 @@ public sealed class ExamSettingsPage : SettingsPageBase
 
     private Control BuildHeaderBanner()
     {
-        var ver = typeof(ExamSettingsPage).Assembly.GetName().Version?.ToString(3) ?? "1.3.0";
+        var ver = typeof(ExamSettingsPage).Assembly.GetName().Version?.ToString(3) ?? "1.4.0";
         var badge = new Border
         {
             CornerRadius = new CornerRadius(99),
@@ -233,7 +233,7 @@ public sealed class ExamSettingsPage : SettingsPageBase
                 Children =
                 {
                     titleRow,
-                    new TextBlock { Text = "聚焦单机单班周测与考试看板 · 事件驱动课表联动 · 暂停/恢复顺延 · 规则引擎 · PBKDF2 加密 PIN · 多页管理", Opacity = 0.72, FontSize = 12, TextWrapping = TextWrapping.Wrap }
+                    new TextBlock { Text = "聚焦单机单班周测与考试看板 · 可视化周测计划 · 拖拽看板布局 · 触控工具条 · 崩溃恢复 · 图形化复盘与数据体检", Opacity = 0.72, FontSize = 12, TextWrapping = TextWrapping.Wrap }
                 }
             }
         };
@@ -279,7 +279,8 @@ public sealed class ExamSettingsPage : SettingsPageBase
 
         root.Children.Add(Card("overview", "实时运行状态与考中控制", false, true,
             kpis, _conflictBanner, _countdown, _status, _watcherText, _confirmCode,
-            Buttons(("打开主看板", () => { _engine.OpenDashboard(); return Task.CompletedTask; }),
+            Buttons(("🧭 可视化工作室", () => { _engine.OpenPage("studio"); return Task.CompletedTask; }),
+                    ("打开主看板", () => { _engine.OpenDashboard(); return Task.CompletedTask; }),
                     ("考场查询页", () => { _engine.OpenPage("lookup"); return Task.CompletedTask; }),
                     ("全校总览大屏", () => { _engine.OpenPage("overview"); return Task.CompletedTask; }),
                     ("年度回顾页", () => { _engine.OpenPage("annual"); return Task.CompletedTask; }),
@@ -321,6 +322,11 @@ public sealed class ExamSettingsPage : SettingsPageBase
             weekdays.Children.Add(box);
         }
 
+        root.Children.Add(Card("schedule", "📅 每周周测（可视化）—— 取代旧的文本式周测设置", false, true,
+            new TextBlock { Text = "在「星期 × 时间」网格上点击、拖动、缩放即可安排每周周测；支持单双周、例外日期（调休）、强制启用、模板收藏、CSV 导入导出、冲突检查与看板预览。升级时旧的每天重复计划可一键迁移并备份，随时可回退。", TextWrapping = TextWrapping.Wrap, Opacity = 0.8 },
+            Buttons(("打开可视化周测计划", () => { _engine.OpenPage("studio#plan"); return Task.CompletedTask; }),
+                    ("打开可视化工作室（看板 / 提醒 / 数据）", () => { _engine.OpenPage("studio"); return Task.CompletedTask; }),
+                    ("本班周测配置向导", () => { _engine.OpenPage("studio#home"); return Task.CompletedTask; }))));
         root.Children.Add(Card("schedule", "自动识别与单双周", false, false,
             Toggle("启用自动考试模式", _settings.Enabled, v => _settings.Enabled = v, "已升级为事件驱动课表联动：订阅 ClassIsland 换课 / 调休事件，毫秒级重算"),
             Input("考试识别关键词", _settings.Keywords, v => _settings.Keywords = v, "用逗号分隔；匹配科目名称，例如：周测,考试,月考"),
@@ -340,7 +346,7 @@ public sealed class ExamSettingsPage : SettingsPageBase
                 "每行一条。示例：\n周测=物理:45,化学:45（无间隔衔接）\n周测=物理:40,间隔:5,化学:45\n理综周测=物理:50%,化学:50%\n周测[单]=09:00-09:45 物理 | 09:45-10:30 化学",
                 true, ValidateSplitRules)));
 
-        root.Children.Add(Card("schedule", "手动考试计划、批量导入与日历导出", false, false,
+        root.Children.Add(Card("schedule", "单次考试计划（带日期，旧版文本方式）、批量导入与日历导出", false, false,
             Input("手动考试计划", _settings.ManualExams, v => _settings.ManualExams = v,
                 "每行一场：2026-06-07 09:00-11:30 语文 @第3考场 [单]；考场与单双周可选，省略日期表示每天", true, ValidateManual),
             Buttons(("从 Excel / CSV 批量导入（合并）…", () => ImportScheduleAsync(false)),

@@ -41,3 +41,29 @@ api.ExamStopped += (_, e) => Log($"考试模式关闭：{e.Reason}");   // 手�
 `GET /api/state` · `GET /api/plan` · `GET /api/replay?i=0` · `GET /api/report?fmt=docx|html` · `GET /api/report/semester` · `GET /api/report/retrospective?i=-1` · `GET /api/history?fmt=csv|xlsx` · `GET /api/calendar.ics` · `GET /api/annual?year=2026` · `GET /api/lookup?q=...` · `GET /api/overview` · `GET /api/conflicts` · `GET /api/settings/history` · `GET /api/schedule/template?fmt=csv|xlsx`
 `POST /api/control`（`stop / extend / endnow / mute / resume / pause / unpause / page / rollback / incident / ticker / correction`，需要 `X-Exam-Token`，并受多级 PIN 约束）· `POST /api/schedule/import` · `POST /api/overview/report`。
 这些接口仅供插件自带看板使用，不保证稳定。
+
+## v1.4 新增接口（仅本机，写操作需 `X-Exam-Token`，并受 PIN 约束）
+
+| 路径 | 说明 |
+|---|---|
+| `GET /studio` | 可视化工作室页面 |
+| `GET/POST /api/v14/config` | 看板设计配置（`V14Json`），GET 对局域网只读看板开放 |
+| `GET/POST /api/planner` | 每周周测计划：`save / preview / migrate / rollback / import-preview / import-apply / from-lessons` |
+| `GET /api/planner/week` · `/api/planner/csv` | 周视图数据 · CSV 导出 / 模板 |
+| `GET/POST /api/studio/settings` | 设置项目录与批量修改（不含口令类字段） |
+| `GET/POST /api/studio/snapshots` · `GET /api/studio/diff` | 命名快照、变更历史、差异与按项回滚 |
+| `GET /api/studio/export` · `POST /api/studio/import` | 分区导出 / 导入预览与应用 |
+| `GET /api/v14/stats · history · compare · review · timeline` | 统计、历史（含标签）、同科目对比、复盘卡、时间线 |
+| `GET /api/v14/data/health` · `POST /api/v14/data/purge · graduate` | 数据体检、范围清理、毕业清除 |
+| `GET /api/v14/preflight · capabilities · diag` | 并行自检、能力检测、脱敏诊断包 |
+| `GET /api/v14/backups` · `POST /api/v14/backup · restore` | 更新前备份与恢复 |
+| `POST /api/control` 新动作 | `quick · notice · noticeclear · corrEdit · corrRevoke · corrPin · away · awayEnd · adjust · setEnd · undo · incidents · cancel` |
+
+`ExamStateDto.V14` 携带 `examId / stageTemplate / notices / correctionItems / away / delivery / undoLabel` 等扩展状态。
+
+## 运行测试
+
+```bash
+dotnet test tests/ExamMode.Tests
+```
+测试项目直接编译与 ClassIsland 无关的纯逻辑源码（`WeeklyPlanner`、`Parsing`、`RuleEngine`、模型），无需宿主。

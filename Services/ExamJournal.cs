@@ -164,6 +164,18 @@ public sealed partial class ExamJournal
         }
     }
 
+    /// <summary>按日期范围删除历史记录，返回删除条数（隐私清理使用）。</summary>
+    public int PurgeHistory(DateTime from, DateTime to)
+    {
+        lock (_gate)
+        {
+            var n = _history.RemoveAll(h => h.Start.Date >= from.Date && h.Start.Date <= to.Date);
+            try { File.WriteAllText(HistoryPath, JsonSerializer.Serialize(_history, JsonOptions)); }
+            catch (Exception ex) { _logger.LogWarning(ex, "保存考试历史失败"); }
+            return n;
+        }
+    }
+
     public IReadOnlyList<HistoryRecord> Recent(int count)
     {
         lock (_gate) return _history.TakeLast(count).Reverse().ToList();

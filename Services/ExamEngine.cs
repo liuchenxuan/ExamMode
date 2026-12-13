@@ -7,7 +7,7 @@ using Microsoft.Extensions.Logging;
 
 namespace ExamMode.Services;
 
-public sealed class ExamEngine : BackgroundService
+public sealed partial class ExamEngine : BackgroundService
 {
     private readonly IExactTimeService _clock;
     private readonly SettingsStore _store;
@@ -158,6 +158,9 @@ public sealed class ExamEngine : BackgroundService
         Log("考试模式服务已启动；时间源：ClassIsland 精确时间");
         foreach (var note in _store.TakeMigrationNotes()) Log(note);
         _guards.Recover();
+        StartupTimings.Mark("考试引擎启动");
+        TryRestoreSession();
+        StartupTimings.Mark("会话快照检查完成");
         var compat = HostCompat.Detect();
         Log($"宿主 ClassIsland {compat.Version}：{compat.Summary}", compat.HasCompletedToken && compat.HasSourceGuid ? "INFO" : "WARN");
         _watcher.Start(reason =>
@@ -210,6 +213,7 @@ public sealed class ExamEngine : BackgroundService
     {
         ExamSession? session;
         lock (_gate) session = _session;
+        V14Tick(now, session);
 
         var jump = (now - _previousNow).TotalSeconds;
         if (Math.Abs(jump) > 5)
@@ -598,6 +602,7 @@ public sealed class ExamEngine : BackgroundService
         session.PrebellOffset = demo ? (o.Prebell > TimeSpan.Zero ? TimeSpan.FromSeconds(4) : TimeSpan.Zero) : o.Prebell;
         session.LateEntryOffset = demo ? (o.Late > TimeSpan.Zero ? TimeSpan.FromSeconds(20) : TimeSpan.Zero) : o.Late;
         session.EarliestLeaveOffset = demo ? (o.Leave > TimeSpan.Zero ? TimeSpan.FromSeconds(35) : TimeSpan.Zero) : o.Leave;
+        ApplyReminderPlan(session);
         session.NoticeLead = s.NoticeEnabled && s.NoticeText.Length > 0 ? (demo ? TimeSpan.FromSeconds(7) : TimeSpan.FromSeconds(s.NoticeLeadSeconds)) : TimeSpan.Zero;
     }
 
@@ -1071,6 +1076,7 @@ public sealed class ExamEngine : BackgroundService
         Log($"考试延时 {minutes} 分钟，新的结束时间 {session.Exam.End:HH:mm:ss}");
         _audit.Write(actor, "考试延时", $"{session.Subject} +{minutes} 分钟，新的结束时间 {session.Exam.End:HH:mm:ss}");
         _queue.Writer.TryWrite(new WorkItem(session.Exam.Id, WorkKind.Notice, TimeSpan.FromMinutes(minutes), _store.Settings.ExtensionTemplate, "考试延时", "extension"));
+        PushUndo($"延时 +{minutes} 分钟", () => AdjustEnd(-minutes, "撤销"));
     }
 
     public void EndNow(string actor = "本机")
@@ -1101,7 +1107,9 @@ public sealed class ExamEngine : BackgroundService
 
     public void SetMuted(bool muted, string actor = "本机")
     {
-        lock (_gate) { _muted = muted; _revision++; }
+        bool wasMuted;
+        lock (_gate) { wasMuted = _muted; _muted = muted; _revision++; }
+        OnMuteChanged(wasMuted, muted);
         if (muted) StopAllSound();
         Log(muted ? "已静音：铃声与语音关闭，横幅与看板提示保留" : "已取消静音");
         _audit.Write(actor, muted ? "静音" : "取消静音");
@@ -1228,7 +1236,7 @@ public sealed class ExamEngine : BackgroundService
         lock (_gate)
         {
             session = _session ?? throw new InvalidOperationException("当前没有考试模式");
-            session.Corrections.Add(new CorrectionRecord { At = Now(), Text = text, Actor = actor });
+            session.Corrections.Add(new CorrectionRecord { Id = session.Corrections.Count + 1, At = Now(), Text = text, Actor = actor });
             _revision++;
         }
         Log("试题更正：" + text);
@@ -1392,7 +1400,7 @@ public sealed class ExamEngine : BackgroundService
             var currentId = _session?.Exam.Id;
             dto.Today = _today.Select(x => new TodayExamDto
             {
-                Subject = x.Id == currentId ? _session!.Subject : x.Subject,
+                Id = x.Id, Subject = x.Id == currentId ? _session!.Subject : x.Subject,
                 StartIso = x.Start.ToString("o"), EndIso = x.End.ToString("o"),
                 Status = x.Id == currentId ? "running"
                     : _journal.IsDismissed(x.Id) ? "dismissed"
@@ -1449,6 +1457,7 @@ public sealed class ExamEngine : BackgroundService
                 var elapsed = evalNow - s.Exam.Start - s.TotalPaused;
                 dto.PacingText = s.Pacing.Where(p => p.At <= elapsed).Select(p => p.Text).LastOrDefault() ?? "";
             }
+            AugmentState(dto, s, now);
             return dto;
         }
     }

@@ -71,6 +71,21 @@ public class ExamScanner(ILessonsService lessons, IProfileService profile, Setti
             };
             result.AddRange(ApplySplit(def, splitRules, parity, aliases));
         }
+        // v1.4：可视化每周周测计划（星期 × 节次），含单双周、例外日期与强制启用。
+        foreach (var slot in WeeklyPlanner.Occurrences(WeeklyPlanner.Load(s), date, parity))
+        {
+            var start = date.Date + WeeklyPlanner.StartOf(slot);
+            var end = date.Date + WeeklyPlanner.EndOf(slot);
+            var subj = aliases.TryGetValue(slot.Subject, out var al) ? al : slot.Subject;
+            if (result.Any(x => Math.Abs((x.Start - start).TotalMinutes) < 1 && x.Subject == subj && x.Room == slot.Room)) continue;
+            var def = new ExamDefinition
+            {
+                Id = $"weekly-{slot.Id}-{start:yyyyMMddHHmm}", Subject = subj, Start = start, End = end,
+                PlanName = string.IsNullOrWhiteSpace(slot.Title) ? "每周周测" : slot.Title, IsManual = true, Room = slot.Room,
+                SlotId = slot.Id, StageTemplate = slot.StageTemplate, ReminderPlan = slot.ReminderPlan
+            };
+            result.AddRange(ApplySplit(def, splitRules, parity, aliases));
+        }
         return result.OrderBy(x => x.Start).ThenBy(x => x.SplitIndex).ToList();
     }
 
@@ -153,7 +168,7 @@ public class ExamScanner(ILessonsService lessons, IProfileService profile, Setti
 
     protected virtual IEnumerable<ExamDefinition> ScanLessons(DateTime date, ExamSettings s, Dictionary<string, string> aliases)
     {
-        var terms = Parsing.Terms(s.Keywords);
+        var terms = Parsing.Terms(s.Keywords).Concat(WeeklyPlanner.Load(s).Slots.Where(x => x.Enabled).SelectMany(x => Parsing.Terms(x.Keywords))).Distinct().ToArray();
         if (terms.Length == 0) terms = ["周测", "考试"];
         var excludes = Parsing.Terms(s.ExcludeKeywords);
         var plan = lessons.GetClassPlanByDate(date, out _);

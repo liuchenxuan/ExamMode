@@ -1,3 +1,5 @@
+using ExamMode.Services;
+
 namespace ExamMode.Models;
 
 public enum ExamPhase { Armed, Running, Paused, Cooldown, Closed }
@@ -16,6 +18,10 @@ public sealed record ExamDefinition
     public int SplitIndex { get; init; }
     public int SplitCount { get; init; }
     public bool SeamlessNext { get; init; }
+    // —— v1.4：每周计划槽位带来的附加信息 ——
+    public string SlotId { get; init; } = "";
+    public string StageTemplate { get; init; } = "";
+    public string ReminderPlan { get; init; } = "";
 }
 
 public sealed class PauseRecord
@@ -99,6 +105,10 @@ public sealed class IncidentRecord
 
 public sealed class CorrectionRecord
 {
+    public int Id { get; set; }
+    public bool Pinned { get; set; }
+    public bool Revoked { get; set; }
+    public DateTime EditedAt { get; set; }
     public DateTime At { get; set; }
     public string Text { get; set; } = "";
     public string Actor { get; set; } = "";
@@ -121,6 +131,7 @@ public sealed class MarkerDto
 
 public sealed class TodayExamDto
 {
+    public string Id { get; set; } = "";
     public string Subject { get; set; } = "";
     public string StartIso { get; set; } = "";
     public string EndIso { get; set; } = "";
@@ -229,4 +240,7 @@ public sealed class ExamStateDto
     public double FinalTickVolume { get; set; } = 0.35;
     public bool EventDriven { get; set; }
     public string LastSyncReason { get; set; } = "";
+
+    // —— v1.4 ——
+    public V14State V14 { get; set; } = new();
 }

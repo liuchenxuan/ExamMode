@@ -16,10 +16,11 @@ public sealed class Plugin : PluginBase
 {
     public override void Initialize(HostBuilderContext context, IServiceCollection services)
     {
+        StartupTimings.Mark("插件初始化开始");
         Directory.CreateDirectory(PluginConfigFolder);
         CrashReporter.Install(PluginConfigFolder, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
         services.AddSingleton(sp => new SettingsStore(PluginConfigFolder, sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<SettingsStore>>()));
-        services.AddSingleton(sp => sp.GetRequiredService<SettingsStore>().Settings);
+        services.AddSingleton(sp => { var st = sp.GetRequiredService<SettingsStore>().Settings; V14Audio.Settings = st; return st; });
         services.AddSingleton<ExamJournal>();
         services.AddSingleton<AuditLog>();
         services.AddSingleton<SystemGuards>();
@@ -40,6 +41,7 @@ public sealed class Plugin : PluginBase
         services.AddSingleton<ExamDndConsumer>();
         services.AddHostedService(sp => sp.GetRequiredService<ExamDndConsumer>());
         services.AddSettingsPage<ExamSettingsPage>();
+        StartupTimings.Mark("服务注册完成");
         AppBase.Current.AppStopping += (_, _) =>
         {
             if (IAppHost.Host?.Services.GetService(typeof(SettingsStore)) is SettingsStore store) store.Flush();
