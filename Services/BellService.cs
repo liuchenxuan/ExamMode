@@ -62,6 +62,63 @@ public sealed class BellService(IAudioService audio, SettingsStore store, ILogge
         finally { _playing.TryRemove(id, out _); }
     }
 
+    /// <summary>播放最后 X 秒的轻微滴答 / 心跳音效（若正在响主铃声则自动跳过，避免干扰）。</summary>
+    public async Task PlayTickAsync(string style, float volume, CancellationToken token)
+    {
+        if (IsPlaying || volume <= 0.005f) return;
+        style = style is "heartbeat" or "both" ? style : "tick";
+        var path = Path.Combine(store.ConfigFolder, "Bells", $"final-{style}.wav");
+        if (!File.Exists(path)) CreateFinalSfx(path, style);
+        try { await audio.PlayAudioAsync(path, Math.Clamp(volume, 0f, 1f), token); }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) { logger.LogDebug(ex, "最后倒计时音效播放失败"); }
+    }
+
+    private static void CreateFinalSfx(string path, string style)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        const int rate = 44100;
+        var total = (int)(rate * 0.42);
+        var buf = new double[total];
+        if (style is "tick" or "both")
+        {
+            // 轻柔短促的木质/机械滴答
+            var len = (int)(rate * 0.035);
+            for (var i = 0; i < len; i++)
+            {
+                var t = (double)i / rate;
+                var env = Math.Exp(-t * 140);
+                buf[i] += (Math.Sin(2 * Math.PI * 1320 * t) * 0.55 + Math.Sin(2 * Math.PI * 2400 * t) * 0.25) * env * 0.42;
+            }
+        }
+        if (style is "heartbeat" or "both")
+        {
+            // 柔和双脉冲 lub-dub 低频心跳
+            void Pulse(double offsetSec, double freq, double amp, double decay)
+            {
+                var start = (int)(offsetSec * rate);
+                var len = (int)(rate * 0.14);
+                for (var i = 0; i < len && start + i < total; i++)
+                {
+                    var t = (double)i / rate;
+                    var env = Math.Min(1, t / 0.012) * Math.Exp(-t * decay);
+                    buf[start + i] += Math.Sin(2 * Math.PI * freq * t) * env * amp;
+                }
+            }
+            Pulse(0.0, 68, 0.55, 22);
+            Pulse(0.16, 56, 0.36, 26);
+        }
+        using var data = new MemoryStream();
+        foreach (var s in buf) WriteSample(data, s);
+        using var file = File.Create(path);
+        using var writer = new BinaryWriter(file);
+        var dataSize = (int)data.Length;
+        writer.Write("RIFF"u8.ToArray()); writer.Write(36 + dataSize); writer.Write("WAVE"u8.ToArray());
+        writer.Write("fmt "u8.ToArray()); writer.Write(16); writer.Write((short)1); writer.Write((short)1);
+        writer.Write(rate); writer.Write(rate * 2); writer.Write((short)2); writer.Write((short)16);
+        writer.Write("data"u8.ToArray()); writer.Write(dataSize); writer.Write(data.ToArray());
+    }
+
     /// <summary>立刻打断所有正在播放的铃声。</summary>
     public void StopAll()
     {

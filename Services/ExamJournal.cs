@@ -32,10 +32,17 @@ public sealed class HistoryRecord
     public List<IncidentRecord> Incidents { get; set; } = [];
     public List<CorrectionRecord> Corrections { get; set; } = [];
     public List<TimelineEntry> Timeline { get; set; } = [];
+
+    // —— v1.3 ——
+    public int PauseCount { get; set; }
+    public int PausedSeconds { get; set; }
+    public List<PauseRecord> Pauses { get; set; } = [];
+    public double PlannedMinutes { get; set; }
 }
 
 public sealed record StatsSummary(int Count, double AvgMinutes, int ExtendedCount, int TerminatedCount, int EarlyCount,
-    int BellOk, int BellFail, int BannerOk, int BannerFail, int IncidentCount, DateTime Since)
+    int BellOk, int BellFail, int BannerOk, int BannerFail, int IncidentCount, DateTime Since,
+    Dictionary<string, int> IncidentByType, int PausedExams, int TotalPausedSeconds, double OnTimeRate)
 {
     public double BellRate => BellOk + BellFail == 0 ? 1 : (double)BellOk / (BellOk + BellFail);
     public double BannerRate => BannerOk + BannerFail == 0 ? 1 : (double)BannerOk / (BannerOk + BannerFail);
@@ -78,7 +85,7 @@ public sealed partial class ExamJournal
         LoadDismissed();
         LoadHistory();
         CleanOldLogs();
-        try { LogArchive.ArchiveOld(LogFolder, store.Settings.ArchiveLogDays, store.Settings.LogArchivePassword); }
+        try { LogArchive.ArchiveOld(LogFolder, store.Settings.ArchiveLogDays, PinCrypto.UnprotectSecret(store.Settings.LogArchivePassword)); }
         catch (Exception ex) { _logger.LogDebug(ex, "归档旧日志失败"); }
     }
 
@@ -189,8 +196,17 @@ public sealed partial class ExamJournal
         lock (_gate) list = _history.Where(h => h.Result != "演练" && h.Start >= from).ToList();
         var finished = list.Where(h => h.Result is "正常结束" or "提前结束").ToList();
         var avg = finished.Count == 0 ? 0 : finished.Average(h => h.ActualMinutes > 0 ? h.ActualMinutes : (h.End - h.Start).TotalMinutes);
+        var byType = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var h in list)
+            foreach (var inc in h.Incidents)
+            {
+                var k = string.IsNullOrWhiteSpace(inc.Type) ? "其他" : inc.Type.Trim();
+                byType[k] = byType.TryGetValue(k, out var n) ? n + 1 : 1;
+            }
+        var onTime = list.Count == 0 ? 1.0 : (double)list.Count(h => h.Result == "正常结束" && h.ExtendedMinutes == 0 && h.PauseCount == 0) / list.Count;
         return new StatsSummary(list.Count, avg, list.Count(h => h.ExtendedMinutes > 0), list.Count(h => h.Result == "手动终止"), list.Count(h => h.Result == "提前结束"),
-            list.Sum(h => h.BellOk), list.Sum(h => h.BellFail), list.Sum(h => h.BannerOk), list.Sum(h => h.BannerFail), list.Sum(h => h.Incidents.Count), from);
+            list.Sum(h => h.BellOk), list.Sum(h => h.BellFail), list.Sum(h => h.BannerOk), list.Sum(h => h.BannerFail), list.Sum(h => h.Incidents.Count), from,
+            byType, list.Count(h => h.PauseCount > 0), list.Sum(h => h.PausedSeconds), onTime);
     }
 
     private DateTime SemesterStart() =>

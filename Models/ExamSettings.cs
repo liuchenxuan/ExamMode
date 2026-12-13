@@ -77,8 +77,8 @@ public sealed class ExamSettings : INotifyPropertyChanged
     private int _keepLogDays = 30;
 
 
-    // —— v1.2：配置版本 ——
-    public const int CurrentSchema = 2;
+    // —— v1.3：配置版本 ——
+    public const int CurrentSchema = 3;
     private int _schemaVersion = CurrentSchema;
     private bool _setupDone;
 
@@ -146,6 +146,39 @@ public sealed class ExamSettings : INotifyPropertyChanged
     private int _archiveLogDays = 7;
     private string _logArchivePassword = "";
     private bool _checkUpdates = true;
+
+    // —— v1.3：排程、单双周、拆分、冲突、规则引擎 ——
+    private string _weekParityMode = "all";       // all / odd / even
+    private string _weekParitySource = "classisland"; // classisland / custom
+    private string _weekParityBaseDate = "";
+    private string _splitRules = "";
+    private int _conflictMinGapMinutes = 10;
+    private string _reminderRules = "";
+    private int _defaultTotalPages;
+
+    // —— v1.3：考场查询、总览大屏、最后音效 ——
+    private string _seatDirectoryPath = "";
+    private string _seatDirectoryData = "";
+    private string _roomRoutes = "";
+    private bool _lookupMaskName = true;
+    private string _overviewPeers = "";
+    private string _overviewToken = "";
+    private int _finalTickSeconds;
+    private string _finalTickStyle = "tick";      // tick / heartbeat / both
+    private float _finalTickVolume = 0.35f;
+
+    // —— v1.3：自定义事件、学期报告与邮件 ——
+    private string _customIncidentTypes = "";
+    private string _semesterEnd = "";
+    private bool _autoSemesterReport;
+    private string _lastSemesterReportKey = "";
+    private string _smtpHost = "";
+    private int _smtpPort = 587;
+    private bool _smtpSsl = true;
+    private string _smtpUser = "";
+    private string _smtpPassword = "";
+    private string _smtpFrom = "";
+    private string _smtpTo = "";
 
     public bool Enabled { get => _enabled; set => Set(ref _enabled, value); }
     public string Keywords { get => _keywords; set => Set(ref _keywords, value ?? ""); }
@@ -271,6 +304,37 @@ public sealed class ExamSettings : INotifyPropertyChanged
     public int ArchiveLogDays { get => _archiveLogDays; set => Set(ref _archiveLogDays, Math.Clamp(value, 1, 365)); }
     public string LogArchivePassword { get => _logArchivePassword; set => Set(ref _logArchivePassword, value ?? ""); }
     public bool CheckUpdates { get => _checkUpdates; set => Set(ref _checkUpdates, value); }
+
+    // —— v1.3 属性 ——
+    public string WeekParityMode { get => _weekParityMode; set => Set(ref _weekParityMode, value is "all" or "odd" or "even" ? value : "all"); }
+    public string WeekParitySource { get => _weekParitySource; set => Set(ref _weekParitySource, value is "classisland" or "custom" ? value : "classisland"); }
+    public string WeekParityBaseDate { get => _weekParityBaseDate; set => Set(ref _weekParityBaseDate, value ?? ""); }
+    public string SplitRules { get => _splitRules; set => Set(ref _splitRules, value ?? ""); }
+    public int ConflictMinGapMinutes { get => _conflictMinGapMinutes; set => Set(ref _conflictMinGapMinutes, Math.Clamp(value, 0, 120)); }
+    public string ReminderRules { get => _reminderRules; set => Set(ref _reminderRules, value ?? ""); }
+    public int DefaultTotalPages { get => _defaultTotalPages; set => Set(ref _defaultTotalPages, Math.Clamp(value, 0, 100)); }
+
+    public string SeatDirectoryPath { get => _seatDirectoryPath; set => Set(ref _seatDirectoryPath, value ?? ""); }
+    public string SeatDirectoryData { get => _seatDirectoryData; set => Set(ref _seatDirectoryData, value ?? ""); }
+    public string RoomRoutes { get => _roomRoutes; set => Set(ref _roomRoutes, value ?? ""); }
+    public bool LookupMaskName { get => _lookupMaskName; set => Set(ref _lookupMaskName, value); }
+    public string OverviewPeers { get => _overviewPeers; set => Set(ref _overviewPeers, value ?? ""); }
+    public string OverviewToken { get => _overviewToken; set => Set(ref _overviewToken, (value ?? "").Trim()); }
+    public int FinalTickSeconds { get => _finalTickSeconds; set => Set(ref _finalTickSeconds, Math.Clamp(value, 0, 120)); }
+    public string FinalTickStyle { get => _finalTickStyle; set => Set(ref _finalTickStyle, value is "tick" or "heartbeat" or "both" ? value : "tick"); }
+    public float FinalTickVolume { get => _finalTickVolume; set => Set(ref _finalTickVolume, Math.Clamp(value, 0f, 1f)); }
+
+    public string CustomIncidentTypes { get => _customIncidentTypes; set => Set(ref _customIncidentTypes, value ?? ""); }
+    public string SemesterEnd { get => _semesterEnd; set => Set(ref _semesterEnd, value ?? ""); }
+    public bool AutoSemesterReport { get => _autoSemesterReport; set => Set(ref _autoSemesterReport, value); }
+    public string LastSemesterReportKey { get => _lastSemesterReportKey; set => Set(ref _lastSemesterReportKey, value ?? ""); }
+    public string SmtpHost { get => _smtpHost; set => Set(ref _smtpHost, (value ?? "").Trim()); }
+    public int SmtpPort { get => _smtpPort; set => Set(ref _smtpPort, Math.Clamp(value, 1, 65535)); }
+    public bool SmtpSsl { get => _smtpSsl; set => Set(ref _smtpSsl, value); }
+    public string SmtpUser { get => _smtpUser; set => Set(ref _smtpUser, (value ?? "").Trim()); }
+    public string SmtpPassword { get => _smtpPassword; set => Set(ref _smtpPassword, value ?? ""); }
+    public string SmtpFrom { get => _smtpFrom; set => Set(ref _smtpFrom, (value ?? "").Trim()); }
+    public string SmtpTo { get => _smtpTo; set => Set(ref _smtpTo, (value ?? "").Trim()); }
 
     private static string CleanColor(string? v)
     {

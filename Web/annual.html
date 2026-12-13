@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>年度考试回顾 · 考试模式</title>
+<style>
+:root{--bg:#07110e;--panel:#0f1f1a;--ink:#f4f1e8;--muted:#9aa8a3;--accent:#d9ff73;--accent2:#6fd3ff;--line:rgba(235,255,240,.13)}
+*{box-sizing:border-box}html,body{margin:0;min-height:100%;background:var(--bg);color:var(--ink);font-family:"Segoe UI","Microsoft YaHei UI",sans-serif}
+.wrap{max-width:1040px;margin:auto;padding:2rem 1.4rem 3.5rem}
+.top{display:flex;justify-content:space-between;align-items:center;gap:.8rem;flex-wrap:wrap;margin-bottom:1.2rem}
+.btn,select{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:.65rem;padding:.5rem .95rem;font:inherit;font-size:.86rem;cursor:pointer;text-decoration:none}
+.btn.p{background:var(--accent);color:#12200e;border:0;font-weight:700}
+.hero{border-radius:1.6rem;padding:2.6rem 2.4rem;border:1px solid var(--line);background:radial-gradient(circle at 90% 10%,rgba(217,255,115,.22),transparent 50%),radial-gradient(circle at 10% 95%,rgba(111,211,255,.15),transparent 50%),var(--panel)}
+.hero small{color:var(--accent);letter-spacing:.26em;font-size:.74rem;font-weight:700}
+.hero h1{font-size:clamp(2.2rem,5vw,3.4rem);margin:.4rem 0 .5rem;letter-spacing:-.03em}
+.hero p{color:var(--muted);margin:0;font-size:1rem;line-height:1.7}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:1rem;margin:1.3rem 0}
+.k{background:var(--panel);border:1px solid var(--line);border-radius:1.1rem;padding:1.2rem 1.3rem}
+.k small{color:var(--muted);font-size:.8rem}.k b{display:block;font-size:2.2rem;color:var(--accent);margin-top:.25rem;font-variant-numeric:tabular-nums}.k span{font-size:.78rem;color:var(--muted)}
+.cols{display:grid;grid-template-columns:1.2fr .8fr;gap:1rem}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:1.1rem;padding:1.3rem 1.4rem;margin-bottom:1rem}
+.card h2{margin:0 0 1rem;font-size:1.05rem;color:var(--muted);letter-spacing:.08em}
+.bars{display:grid;grid-template-columns:repeat(12,1fr);gap:.45rem;align-items:end;height:170px;padding-top:1rem}
+.col{display:flex;flex-direction:column;align-items:center;height:100%;justify-content:flex-end}
+.col i{display:block;width:100%;background:linear-gradient(to top,#4fbf9f,var(--accent));border-radius:6px 6px 2px 2px;min-height:4px;transition:height .4s}
+.col em{font-style:normal;font-size:.72rem;color:var(--muted);margin-top:.35rem}
+.col b{font-size:.72rem;color:var(--ink);margin-bottom:.25rem;font-weight:500}
+.srow{margin:.65rem 0}.srow .hd{display:flex;justify-content:space-between;font-size:.88rem;margin-bottom:.25rem}
+.srow .tr{height:8px;background:rgba(255,255,255,.08);border-radius:99px;overflow:hidden}.srow .tr i{display:block;height:100%;background:var(--accent2)}
+@media(max-width:780px){.cols{grid-template-columns:1fr}}
+@media print{.top{display:none}body{background:#fff;color:#111}.hero,.k,.card{background:#fff;border-color:#ccc}.k b{color:#1b5e20}}
+</style>
+</head>
+<body>
+<div class="wrap">
+ <div class="top">
+  <div style="display:flex;gap:.5rem;align-items:center"><a class="btn" href="/">← 返回看板</a><select id="yr"></select></div>
+  <div style="display:flex;gap:.5rem;flex-wrap:wrap"><button class="btn" id="copy">复制分享文案</button><a class="btn" id="dl" href="#">导出独立 HTML</a><button class="btn p" onclick="window.print()">打印 / 存为 PDF</button></div>
+ </div>
+ <div id="body"></div>
+</div>
+<script>
+const $=id=>document.getElementById(id),esc=t=>String(t||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let cur=new URLSearchParams(location.search).get('year')||new Date().getFullYear(),last=null;
+async function load(y){
+ cur=y;const r=await fetch('/api/annual?year='+y,{cache:'no-store'});const d=await r.json();last=d;
+ $('dl').href='/api/annual?year='+y+'&fmt=html';
+ $('yr').innerHTML=(d.years||[y]).map(x=>`<option value="${x}" ${x==y?'selected':''}>${x} 年度</option>`).join('');
+ const maxM=Math.max(1,...(d.months||[]).map(m=>m.count));
+ const maxS=Math.max(1,...(d.subjects||[]).map(s=>s.count));
+ $('body').innerHTML=`
+  <div class="hero">
+   <small>${esc(d.schoolName||'EXAM MODE')} · ${esc(d.room||'ANNUAL REVIEW')}</small>
+   <h1>${d.year} 年度考试回顾</h1>
+   <p>这一年我们共同完成了 <b>${d.count}</b> 场考试，累计专注 <b>${d.totalHours}</b> 小时。最忙碌的月份是 <b>${esc(d.busiestMonth)}</b>，最长的一场是 <b>${esc(d.longestExam)}</b>。</p>
+  </div>
+  <div class="kpis">
+   <div class="k"><small>全年考试场次</small><b>${d.count}</b><span>准点完成 ${d.onTimeCount} 场</span></div>
+   <div class="k"><small>累计总时长</small><b>${d.totalHours} h</b><span>约 ${d.totalMinutes} 分钟</span></div>
+   <div class="k"><small>最常考科目</small><b>${esc(d.topSubject)}</b><span>共 ${d.topSubjectCount} 场</span></div>
+   <div class="k"><small>最佳准点率</small><b>${d.onTimeRate}%</b><span>零延时 · 零暂停</span></div>
+   <div class="k"><small>提醒总触发</small><b>${d.remindersFired}</b><span>铃声送达率 ${d.bellRate}%</span></div>
+  </div>
+  <div class="cols">
+   <div class="card"><h2>12 个月考试分布</h2><div class="bars">${(d.months||[]).map(m=>`<div class="col"><b>${m.count||''}</b><i style="height:${Math.max(4,m.count/maxM*125)}px"></i><em>${m.month}月</em></div>`).join('')}</div></div>
+   <div class="card"><h2>常用科目排行</h2>${(d.subjects||[]).length?d.subjects.slice(0,8).map(s=>`<div class="srow"><div class="hd"><span>${esc(s.subject)}</span><span style="color:var(--muted)">${s.count} 场 · ${s.minutes} 分</span></div><div class="tr"><i style="width:${s.count/maxS*100}%"></i></div></div>`).join(''):'<p style="color:var(--muted)">暂无记录</p>'}</div>
+  </div>
+  <div class="card"><h2>考场事件分类统计</h2>${(d.incidents||[]).length?`<div style="display:flex;gap:.6rem;flex-wrap:wrap">${d.incidents.map(i=>`<span style="border:1px solid var(--line);border-radius:999px;padding:.35rem .85rem;font-size:.86rem">${esc(i.type)} · <b style="color:var(--accent)">${i.count}</b></span>`).join('')}</div>`:'<p style="color:var(--muted)">全年零异常记录，考风优良！</p>'}</div>`;
+}
+$('yr').onchange=e=>load(e.target.value);
+$('copy').onclick=()=>{if(!last)return;const t=`【${last.year} 年度考试回顾】共完成 ${last.count} 场考试，累计 ${last.totalHours} 小时，最常考科目「${last.topSubject}」，准点率 ${last.onTimeRate}%，铃声送达率 ${last.bellRate}%。`;navigator.clipboard?.writeText(t).then(()=>alert('已复制分享文案'))};
+load(cur);
+</script>
+</body></html>

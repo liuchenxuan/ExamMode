@@ -81,7 +81,7 @@ internal static class LocalCert
     }
 }
 
-public sealed class ExamWebServer(SettingsStore store, ILogger<ExamWebServer> logger)
+public sealed class ExamWebServer(SettingsStore store, OverviewHub overview, ILogger<ExamWebServer> logger)
 {
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
     private readonly SemaphoreSlim _lifecycle = new(1, 1);
@@ -94,7 +94,7 @@ public sealed class ExamWebServer(SettingsStore store, ILogger<ExamWebServer> lo
     private Task? _acceptTask;
     private X509Certificate2? _cert;
     private bool _tls;
-    private string? _html, _remoteHtml;
+    private string? _html, _remoteHtml, _lookupHtml, _overviewHtml, _annualHtml;
     private long _lastClientTicks;
     private long _lastOpenTicks;
     private int _reopenAttempts;
@@ -258,6 +258,15 @@ public sealed class ExamWebServer(SettingsStore store, ILogger<ExamWebServer> lo
                     if (!settings.RemoteEnabled || settings.RemotePin.Length == 0) { await WriteAsync(stream, 404, "text/plain; charset=utf-8", "Remote disabled", token); return; }
                     await WriteAsync(stream, 200, "text/html; charset=utf-8", LoadRemoteHtml(), token);
                     return;
+                case "/lookup":
+                    await WriteAsync(stream, 200, "text/html; charset=utf-8", LoadLookupHtml(), token);
+                    return;
+                case "/overview":
+                    await WriteAsync(stream, 200, "text/html; charset=utf-8", LoadOverviewHtml(), token);
+                    return;
+                case "/annual":
+                    await WriteAsync(stream, 200, "text/html; charset=utf-8", LoadAnnualHtml(), token);
+                    return;
                 case "/api/state":
                 {
                     var hb = !query.TryGetValue("hb", out var h) || h != "0";
@@ -297,6 +306,69 @@ public sealed class ExamWebServer(SettingsStore store, ILogger<ExamWebServer> lo
                 case "/asset/bg":
                     await ServeAssetAsync(stream, settings.BackgroundPath, token);
                     return;
+                case "/api/lookup":
+                {
+                    var q = query.GetValueOrDefault("q") ?? "";
+                    await WriteAsync(stream, 200, json, JsonSerializer.Serialize(new { results = SeatDirectory.Search(settings, q), title = settings.ExamTitle, school = settings.SchoolName }, JsonOptions), token);
+                    return;
+                }
+                case "/api/lookup/rooms":
+                    await WriteAsync(stream, 200, json, JsonSerializer.Serialize(new { rooms = SeatDirectory.Rooms(settings) }, JsonOptions), token);
+                    return;
+                case "/api/overview":
+                {
+                    var local = _engine?.GetState() ?? new ExamStateDto();
+                    var rooms = await overview.SnapshotAsync(local, token);
+                    await WriteAsync(stream, 200, json, JsonSerializer.Serialize(new { rooms, title = settings.ExamTitle, school = settings.SchoolName, serverNowUnixMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() }, JsonOptions), token);
+                    return;
+                }
+                case "/api/conflicts":
+                    await WriteAsync(stream, 200, json, JsonSerializer.Serialize(new { conflicts = _engine?.Conflicts ?? [] }, JsonOptions), token);
+                    return;
+                case "/api/calendar.ics":
+                {
+                    var days = query.TryGetValue("days", out var ds) && int.TryParse(ds, out var dn) ? Math.Clamp(dn, 1, 180) : 30;
+                    var ics = _engine?.ExportIcs(days) ?? "";
+                    await WriteAsync(stream, 200, "text/calendar; charset=utf-8", ics, token,
+                        "Content-Disposition: attachment; filename=\"exammode-schedule.ics\"\r\n");
+                    return;
+                }
+                case "/api/report/semester":
+                    if (!isLocal) { await WriteAsync(stream, 403, "text/plain; charset=utf-8", "Forbidden", token); return; }
+                    await WriteAsync(stream, 200, "text/html; charset=utf-8", _engine?.SemesterHtml() ?? "", token);
+                    return;
+                case "/api/report/retrospective":
+                {
+                    if (!isLocal) { await WriteAsync(stream, 403, "text/plain; charset=utf-8", "Forbidden", token); return; }
+                    var idx = query.TryGetValue("i", out var ri) && int.TryParse(ri, out var rn) ? rn : -1;
+                    await WriteAsync(stream, 200, "text/html; charset=utf-8", _engine?.RetrospectiveHtml(idx) ?? "", token);
+                    return;
+                }
+                case "/api/annual":
+                {
+                    var year = query.TryGetValue("year", out var ys) && int.TryParse(ys, out var yn) ? yn : DateTime.Now.Year;
+                    if (query.GetValueOrDefault("fmt") == "html")
+                    {
+                        var html = _engine?.AnnualHtml(year) ?? "";
+                        await WriteAsync(stream, 200, "text/html; charset=utf-8", html, token,
+                            $"Content-Disposition: attachment; filename=\"exam-annual-{year}.html\"\r\n");
+                    }
+                    else
+                        await WriteAsync(stream, 200, json, JsonSerializer.Serialize(_engine?.AnnualData(year) ?? new { year }, JsonOptions), token);
+                    return;
+                }
+                case "/api/settings/history":
+                    if (!isLocal) { await WriteAsync(stream, 403, "text/plain; charset=utf-8", "Forbidden", token); return; }
+                    await WriteAsync(stream, 200, json, JsonSerializer.Serialize(new { revisions = store.History.List() }, JsonOptions), token);
+                    return;
+                case "/api/schedule/template":
+                {
+                    var fmt = query.GetValueOrDefault("fmt") == "xlsx" ? "xlsx" : "csv";
+                    var data = fmt == "xlsx" ? ScheduleImporter.TemplateXlsx() : ScheduleImporter.TemplateCsv();
+                    var ct = fmt == "xlsx" ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" : "text/csv; charset=utf-8";
+                    await WriteAsync(stream, 200, ct, data, token, $"Content-Disposition: attachment; filename=\"exam-schedule-template.{fmt}\"\r\n");
+                    return;
+                }
             }
         }
         else if (request.Method == "POST")
@@ -304,6 +376,18 @@ public sealed class ExamWebServer(SettingsStore store, ILogger<ExamWebServer> lo
             var scheme = _tls ? "https" : "http";
             request.Headers.TryGetValue("origin", out var origin);
             var sameOrigin = string.IsNullOrEmpty(origin) || string.Equals(origin, $"{scheme}://{request.Host}", StringComparison.OrdinalIgnoreCase);
+
+            // 全校总览大屏外部考场上报心跳（可选 OverviewToken 校验）
+            if (path == "/api/overview/report")
+            {
+                request.Headers.TryGetValue("x-overview-token", out var ovToken);
+                if (settings.OverviewToken.Length > 0 && !PinCrypto.Verify(settings.OverviewToken, ovToken))
+                { await WriteAsync(stream, 403, json, "{\"ok\":false,\"error\":\"上报口令错误\"}", token); return; }
+                var dto = JsonSerializer.Deserialize<RoomOverviewDto>(request.Body, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                if (dto is not null) overview.Report(dto);
+                await WriteAsync(stream, 200, json, "{\"ok\":true}", token);
+                return;
+            }
 
             // 手机遥控：允许局域网访问，但每个请求都必须带遥控 PIN，并有失败锁定。
             if (path == "/api/remote")
@@ -340,6 +424,22 @@ public sealed class ExamWebServer(SettingsStore store, ILogger<ExamWebServer> lo
                 using var doc = JsonDocument.Parse(request.Body);
                 var result = HandleControl(doc.RootElement, null);
                 await WriteAsync(stream, result.ok ? 200 : 400, json, JsonSerializer.Serialize(new { result.ok, result.error, result.needConfirm, result.hint }, JsonOptions), token);
+                return;
+            }
+            if (path == "/api/schedule/import")
+            {
+                using var doc = JsonDocument.Parse(request.Body);
+                var fileName = doc.RootElement.TryGetProperty("name", out var fn) ? fn.GetString() ?? "import.csv" : "import.csv";
+                var b64 = doc.RootElement.GetProperty("data").GetString() ?? "";
+                var replace = doc.RootElement.TryGetProperty("replace", out var rp) && rp.ValueKind == JsonValueKind.True;
+                var res = ScheduleImporter.ImportBytes(Convert.FromBase64String(b64), fileName);
+                if (res.Imported > 0)
+                {
+                    settings.ManualExams = ScheduleImporter.Merge(settings.ManualExams, res.Lines, replace);
+                    store.Flush($"批量导入考试安排（{res.Imported} 条）");
+                    _engine?.TriggerScheduleReload("批量导入考试安排");
+                }
+                await WriteAsync(stream, 200, json, JsonSerializer.Serialize(new { ok = true, res.Imported, res.Skipped, res.Errors }, JsonOptions), token);
                 return;
             }
         }
@@ -391,9 +491,10 @@ public sealed class ExamWebServer(SettingsStore store, ILogger<ExamWebServer> lo
 
     private static int RequiredLevel(string? action, int minutes, int threshold) => action switch
     {
-        "stop" or "endnow" or "resume" => Access.Academic,
+        "rollback" => Access.Admin,
+        "stop" or "endnow" or "resume" or "pause" or "unpause" => Access.Academic,
         "extend" => minutes > threshold ? Access.Academic : Access.Invigilator,
-        "incident" or "ticker" or "correction" => Access.Invigilator,
+        "incident" or "ticker" or "correction" or "page" => Access.Invigilator,
         _ => Access.None
     };
 
@@ -425,6 +526,19 @@ public sealed class ExamWebServer(SettingsStore store, ILogger<ExamWebServer> lo
                 case "endnow": engine.EndNow(actor); break;
                 case "mute": engine.SetMuted(root.TryGetProperty("on", out var on) && on.ValueKind == JsonValueKind.True, actor); break;
                 case "resume": engine.ResumeDismissed(actor); break;
+                case "pause": engine.Pause(Str("reason"), actor); break;
+                case "unpause": engine.ResumeTimer(actor); break;
+                case "page":
+                {
+                    var cur = root.TryGetProperty("current", out var cv) && cv.TryGetInt32(out var cn) ? cn : 1;
+                    var tot = root.TryGetProperty("total", out var tv) && tv.TryGetInt32(out var tn) ? tn : 0;
+                    engine.SetPage(cur, tot, actor);
+                    break;
+                }
+                case "rollback":
+                    if (!store.Rollback(Str("id"))) return new(false, "找不到指定的历史版本");
+                    engine.TriggerScheduleReload("回滚设置");
+                    break;
                 case "incident": engine.AddIncident(Str("type"), Str("note"), Str("seat"), actor); break;
                 case "ticker": engine.SetTicker(Str("text"), actor); break;
                 case "correction": engine.PostCorrection(Str("text"), actor); break;
@@ -445,7 +559,7 @@ public sealed class ExamWebServer(SettingsStore store, ILogger<ExamWebServer> lo
                 return new(false, $"尝试次数过多，请 {(int)(f.Until - DateTime.Now).TotalSeconds} 秒后再试");
         }
         var pin = root.TryGetProperty("pin", out var p) ? p.GetString() ?? "" : "";
-        var ok = CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(pin), Encoding.UTF8.GetBytes(settings.RemotePin));
+        var ok = PinCrypto.Verify(settings.RemotePin, pin);
         if (!ok)
         {
             lock (_failures)
@@ -458,7 +572,7 @@ public sealed class ExamWebServer(SettingsStore store, ILogger<ExamWebServer> lo
         }
         lock (_failures) _failures.Remove(ip);
         var action = root.GetProperty("action").GetString();
-        if (action is not ("mute" or "extend" or "ticker" or "correction" or "incident" or "ping"))
+        if (action is not ("mute" or "extend" or "ticker" or "correction" or "incident" or "pause" or "unpause" or "page" or "ping"))
             return new(false, "遥控不支持此操作");
         if (action == "ping") return new(true, "");
         if (action == "extend" && (!root.TryGetProperty("minutes", out var m) || !m.TryGetInt32(out var minutes) || minutes > settings.ExtendConfirmMinutes))
@@ -484,6 +598,9 @@ public sealed class ExamWebServer(SettingsStore store, ILogger<ExamWebServer> lo
 
     private string LoadHtml() => (_html ??= ReadResource("Web.index.html")).Replace("__EXAM_TOKEN__", _token, StringComparison.Ordinal);
     private string LoadRemoteHtml() => _remoteHtml ??= ReadResource("Web.remote.html");
+    private string LoadLookupHtml() => _lookupHtml ??= ReadResource("Web.lookup.html");
+    private string LoadOverviewHtml() => _overviewHtml ??= ReadResource("Web.overview.html");
+    private string LoadAnnualHtml() => _annualHtml ??= ReadResource("Web.annual.html");
 
     private static async Task<RequestData?> ReadRequestAsync(Stream stream, CancellationToken token)
     {
@@ -513,7 +630,7 @@ public sealed class ExamWebServer(SettingsStore store, ILogger<ExamWebServer> lo
             headers[pair[0].Trim()] = pair[1].Trim();
             if (pair[0].Equals("Content-Length", StringComparison.OrdinalIgnoreCase)) int.TryParse(pair[1].Trim(), out contentLength);
         }
-        if (contentLength is < 0 or > 65536) throw new InvalidDataException("请求体过大");
+        if (contentLength is < 0 or > 2_097_152) throw new InvalidDataException("请求体过大");
         var body = new byte[contentLength];
         var offset = 0;
         while (offset < contentLength)
@@ -579,6 +696,15 @@ public sealed class ExamWebServer(SettingsStore store, ILogger<ExamWebServer> lo
                 Launch($"{Url}?layout={settings.SecondLayout}", settings.SecondDisplayIndex, 1);
         }
         catch (Exception ex) { logger.LogWarning(ex, "无法自动打开浏览器，请手动访问 {Url}", Url); }
+    }
+
+    public void OpenPage(string relativePath)
+    {
+        if (string.IsNullOrWhiteSpace(relativePath)) { OpenDashboard(); return; }
+        if (string.IsNullOrWhiteSpace(Url)) return;
+        var target = Url.TrimEnd('/') + "/" + relativePath.TrimStart('/');
+        try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); }
+        catch (Exception ex) { logger.LogWarning(ex, "无法打开页面 {Url}", target); }
     }
 
     private void Launch(string url, int displayIndex, int slot)

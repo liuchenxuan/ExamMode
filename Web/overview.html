@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>全校考场总览大屏 · 考试模式</title>
+<style>
+:root{--bg:#060e0c;--panel:#0e1c18;--ink:#f4f1e8;--muted:#90a19c;--accent:#d9ff73;--warn:#ffc857;--danger:#ff6b57;--info:#6fd3ff;--line:rgba(235,255,240,.12)}
+*{box-sizing:border-box}html,body{margin:0;min-height:100%;background:var(--bg);color:var(--ink);font-family:"Segoe UI","Microsoft YaHei UI",sans-serif}
+.wrap{max-width:1680px;margin:auto;padding:1.5rem 2rem 2.5rem}
+header{display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:1rem}
+.title small{color:var(--accent);letter-spacing:.25em;font-size:.72rem;font-weight:700}
+.title h1{margin:.2rem 0 0;font-size:1.85rem}
+.right{display:flex;align-items:center;gap:1rem;flex-wrap:wrap}
+.clk{font-size:2rem;font-variant-numeric:tabular-nums;font-weight:300}
+.btn{border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:.6rem;padding:.45rem .85rem;font-size:.82rem;cursor:pointer;text-decoration:none}
+.btn:hover{border-color:var(--accent);color:var(--accent)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.9rem;margin:1.2rem 0}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:1rem;padding:1rem 1.2rem;cursor:pointer;transition:.15s}
+.kpi.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.kpi small{color:var(--muted);font-size:.78rem}.kpi b{display:block;font-size:2.1rem;margin-top:.2rem;font-variant-numeric:tabular-nums}
+.kpi.running b{color:var(--accent)}.kpi.paused b{color:var(--warn)}.kpi.anomaly b,.kpi.offline b{color:var(--danger)}.kpi.armed b{color:var(--info)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:1rem}
+.room{background:var(--panel);border:1px solid var(--line);border-radius:1rem;padding:1.1rem 1.2rem;display:flex;flex-direction:column;gap:.55rem;position:relative;overflow:hidden}
+.room:before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--muted)}
+.room.running:before{background:var(--accent)}.room.armed:before{background:var(--info)}.room.paused:before{background:var(--warn)}.room.anomaly:before,.room.offline:before{background:var(--danger)}.room.cooldown:before{background:#8b9b95}
+.rhead{display:flex;justify-content:space-between;align-items:center;gap:.5rem}
+.rname{font-size:1.15rem;font-weight:700}
+.badge{font-size:.72rem;padding:.2rem .6rem;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
+.room.running .badge{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 50%,transparent)}
+.room.paused .badge{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 50%,transparent)}
+.room.anomaly .badge,.room.offline .badge{color:var(--danger);border-color:color-mix(in srgb,var(--danger) 50%,transparent)}
+.room.armed .badge{color:var(--info);border-color:color-mix(in srgb,var(--info) 50%,transparent)}
+.subj{font-size:1rem;color:var(--ink)}.meta{font-size:.78rem;color:var(--muted);display:flex;justify-content:space-between;gap:.5rem;flex-wrap:wrap}
+.left{font-size:1.8rem;font-variant-numeric:tabular-nums;font-weight:300;letter-spacing:-.02em}
+.track{height:6px;background:rgba(255,255,255,.08);border-radius:99px;overflow:hidden}.fill{height:100%;background:var(--accent);transition:width .4s}
+.room.paused .fill{background:var(--warn)}.room.anomaly .fill{background:var(--danger)}
+.note{font-size:.76rem;color:var(--warn)}
+.foot{margin-top:1.5rem;color:var(--muted);font-size:.78rem;display:flex;justify-content:space-between;flex-wrap:wrap;gap:.6rem}
+</style>
+</head>
+<body>
+<div class="wrap">
+ <header>
+  <div class="title"><small id="school">EXAM MODE · COMMAND CENTER</small><h1 id="title">全校考场总览大屏</h1></div>
+  <div class="right"><span class="clk" id="clk">--:--:--</span><button class="btn" id="fs">全屏</button><a class="btn" href="/">返回看板</a><a class="btn" href="/lookup">考场查询</a></div>
+ </header>
+ <div class="kpis" id="kpis"></div>
+ <div class="grid" id="grid"></div>
+ <div class="foot"><span id="stamp">等待同步…</span><span>在设置页「看板与大屏 → 总览大屏对等考场」填入各教室局域网地址即可自动汇总；也支持 POST /api/overview/report 上报心跳。</span></div>
+</div>
+<script>
+const $=id=>document.getElementById(id),pad=n=>String(n).padStart(2,'0');
+let filter='all',data=[];
+const fmt=ms=>{const s=Math.max(0,Math.ceil(ms/1000));return `${pad(Math.floor(s/3600))}:${pad(Math.floor(s%3600/60))}:${pad(s%60)}`};
+const esc=t=>String(t||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function draw(){
+ const now=Date.now(),d=new Date(now);$('clk').textContent=`${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+ const cnt=k=>data.filter(x=>k==='all'||x.status===k||(k==='anomaly'&&x.status==='offline')).length;
+ const defs=[['all','全部考场',''],['armed','考前准备','armed'],['running','进行中','running'],['paused','已暂停','paused'],['cooldown','已结束',''],['idle','未开始',''],['anomaly','异常 / 离线','anomaly']];
+ $('kpis').innerHTML=defs.map(([k,n,cls])=>`<div class="kpi ${cls} ${filter===k?'on':''}" data-k="${k}"><small>${n}</small><b>${cnt(k)}</b></div>`).join('');
+ $('kpis').querySelectorAll('.kpi').forEach(el=>el.onclick=()=>{filter=el.dataset.k;draw()});
+ const shown=data.filter(x=>filter==='all'||x.status===filter||(filter==='anomaly'&&x.status==='offline'));
+ $('grid').innerHTML=shown.map(r=>{
+  const end=r.endIso?new Date(r.endIso).getTime():0,st=r.startIso?new Date(r.startIso).getTime():0;
+  const target=r.status==='armed'?st:end;
+  const left=(r.status==='running'||r.status==='armed'||r.status==='anomaly')&&target>0?fmt(target-now):r.status==='paused'?'已暂停':'—';
+  const pct=Math.round((r.progress||0)*100);
+  return `<div class="room ${r.status}">
+   <div class="rhead"><span class="rname">${esc(r.room)}${r.isLocal?' · 本机':''}</span><span class="badge">${esc(r.statusText)}</span></div>
+   <div class="subj">${esc(r.subject||'暂无安排')}</div>
+   <div class="left">${left}</div>
+   <div class="track"><div class="fill" style="width:${pct}%"></div></div>
+   <div class="meta"><span>${r.invigilator?'监考：'+esc(r.invigilator):''}</span><span>${r.extendedMinutes?'延时 +'+r.extendedMinutes+'m ':''}${r.muted?'静音 ':''}${pct}%</span></div>
+   ${r.note?`<div class="note">${esc(r.note)}</div>`:''}
+  </div>`;
+ }).join('')||'<div style="color:var(--muted);padding:2rem">当前筛选下没有考场</div>';
+}
+async function poll(){
+ try{const r=await fetch('/api/overview',{cache:'no-store'});const j=await r.json();data=j.rooms||[];
+  if(j.school)$('school').textContent=j.school+' · 教务总览';
+  if(j.title)$('title').textContent=j.title+' · 全校考场总览';
+  $('stamp').textContent=`已同步 ${data.length} 个考场 · ${new Date().toLocaleTimeString()}`;draw();}
+ catch(e){$('stamp').textContent='同步失败，正在重试…'}
+}
+$('fs').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen().catch(()=>{});
+setInterval(poll,3000);setInterval(draw,1000);poll();
+</script>
+</body></html>

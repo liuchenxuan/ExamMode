@@ -80,6 +80,29 @@ body.snap .actions,body.snap .modal-wrap{display:none!important}
 .rl .re{display:flex;gap:1rem;padding:.55rem .9rem;border:1px solid var(--line);border-radius:.6rem;color:var(--dim);transition:.3s}.rl .re.on{color:var(--ink);border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,transparent)}.rl .re.cur{box-shadow:0 0 0 2px var(--accent)}.rl .re i{font-style:normal;font-variant-numeric:tabular-nums;color:var(--accent);min-width:4.5rem}
 .qrbox{display:grid;place-items:center;gap:.8rem;margin:1rem 0}.qrbox canvas{background:#fff;padding:12px;border-radius:12px;width:min(300px,70vw);height:auto;image-rendering:pixelated}.qrbox code{font-size:.8rem;color:var(--muted);word-break:break-all;text-align:center}
 .idle .row{display:flex;gap:.5rem;flex-wrap:wrap;justify-content:center;margin-top:.8rem}.idle .examday{color:var(--accent);margin-top:.4rem}
+/* ===== v1.3 视觉美化、收缩栏、暂停态、最后音效脉冲 ===== */
+.topbar{background:color-mix(in srgb,var(--panel) 55%,transparent);backdrop-filter:blur(12px);border:1px solid var(--line);border-radius:1rem;padding:.65rem 1rem}
+.side{background:color-mix(in srgb,var(--panel) 52%,transparent);backdrop-filter:blur(12px);border:1px solid var(--line);border-radius:1.1rem;padding:1.25rem 1.3rem;transition:opacity .25s,transform .25s}
+.side-block{padding-bottom:1rem;border-bottom:1px solid color-mix(in srgb,var(--line) 65%,transparent)}.side-block:last-child{border-bottom:0;padding-bottom:0}
+body.side-collapsed .main{grid-template-columns:1fr}body.side-collapsed .side{display:none}
+.menu{min-width:14.5rem;max-height:78vh;overflow:auto;backdrop-filter:blur(18px);background:color-mix(in srgb,var(--panel) 94%,transparent)}
+.menu .mg{font-size:.62rem;letter-spacing:.16em;color:var(--dim);padding:.45rem .8rem .15rem;text-transform:uppercase}
+.pause-banner{display:none;align-items:center;justify-content:space-between;gap:1rem;margin:.2rem 0 .8rem;padding:.7rem 1rem;border-radius:.85rem;background:color-mix(in srgb,var(--warn) 16%,transparent);border:1px solid color-mix(in srgb,var(--warn) 55%,transparent);color:var(--warn);font-size:.9rem}
+body.paused .pause-banner{display:flex}body.paused .time{color:var(--warn)!important;animation:none!important}body.paused .time .colon{color:var(--warn)!important}body.paused .ambient{background:var(--warn);opacity:.22}
+.icon-btn.warn{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 45%,transparent)}
+.chip.split{color:#6fd3ff;border-color:rgba(111,211,255,.45);background:rgba(111,211,255,.08)}
+.chip.page{color:var(--ink);border-color:color-mix(in srgb,var(--accent) 45%,transparent);cursor:pointer}
+.chip.warn{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 45%,transparent)}
+.marker.rule{background:#7cf7d4;width:3px}
+.track{height:7px;border-radius:99px}.fill{border-radius:99px}
+body.tickpulse .time{transform:scale(1.012);transition:transform .12s ease-out}
+.summary .sbtns{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.8rem}.summary .sbtns button{border:1px solid var(--line);background:transparent;border-radius:.55rem;padding:.45rem .85rem;font-size:.78rem}.summary .sbtns button:hover{border-color:var(--accent);color:var(--accent)}
+.drawer{position:fixed;left:0;top:0;bottom:0;width:250px;z-index:50;background:color-mix(in srgb,var(--panel) 96%,transparent);backdrop-filter:blur(18px);border-right:1px solid var(--line);padding:1.2rem;transform:translateX(-104%);transition:transform .25s ease;display:flex;flex-direction:column;gap:.4rem}
+.drawer.show{transform:none}.drawer h3{margin:.2rem 0 .8rem;font-size:.82rem;letter-spacing:.2em;color:var(--accent)}
+.drawer a,.drawer button{display:flex;align-items:center;gap:.6rem;text-decoration:none;color:var(--ink);background:transparent;border:1px solid transparent;border-radius:.65rem;padding:.65rem .8rem;font-size:.86rem;text-align:left}
+.drawer a:hover,.drawer button:hover{border-color:var(--line);background:color-mix(in srgb,var(--accent) 10%,transparent);color:var(--accent)}
+.drawer-mask{position:fixed;inset:0;z-index:49;background:rgba(0,0,0,.45);display:none}.drawer-mask.show{display:block}
+.parity-pill{font-size:.66rem;letter-spacing:.08em;padding:.15rem .55rem;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
 @media(prefers-reduced-motion:reduce){*,*:before{animation:none!important;transition:none!important}.ambient{display:none}}
 </style>
 </head>
@@ -88,25 +111,33 @@ body.snap .actions,body.snap .modal-wrap{display:none!important}
 <div class="ambient"></div><div class="ambient two"></div>
 <div class="shell">
 <header class="topbar">
- <div class="brand"><span class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M5 3h14v18H5zM8 7h8M8 11h5M8 15h3"/></svg></span>EXAM MODE<span class="school" id="school"></span><span class="exam-title" id="examTitle"></span><span class="live" id="conn"><i class="dot"></i><span id="connText">CLASSISLAND 已连接</span></span></div>
+ <div class="brand"><button class="icon-btn" id="navBtn" title="导航菜单" style="min-width:2rem;height:2rem;padding:0">☰</button><span class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M5 3h14v18H5zM8 7h8M8 11h5M8 15h3"/></svg></span>EXAM MODE<span class="parity-pill" id="parityPill" style="display:none"></span><span class="school" id="school"></span><span class="exam-title" id="examTitle"></span><span class="live" id="conn"><i class="dot"></i><span id="connText">CLASSISLAND 已连接</span></span></div>
  <div class="nowbox"><small id="nowDate">--</small><b id="nowClock">--:--:--</b></div>
  <div class="actions">
   <button class="icon-btn full" id="modeBtn" title="切换显示：剩余 / 已用 / 当前时间 (D)">剩余</button>
   <button class="icon-btn full" id="themeBtn" title="切换主题 (T)">深色</button>
   <button class="icon-btn full" id="fsDown" title="缩小字号 (-)">A−</button>
   <button class="icon-btn full" id="fsUp" title="放大字号 (+)">A+</button>
+  <button class="icon-btn full" id="sideBtn" title="折叠 / 展开右侧栏 (B)">侧栏</button>
   <button class="icon-btn" id="miniBtn" title="迷你模式 (M)">迷你</button>
+  <button class="icon-btn warn mut" id="pauseBtn" title="暂停 / 恢复计时 (K)">暂停</button>
   <button class="icon-btn mut" id="muteBtn" title="静音铃声与语音 (S)">静音</button>
   <button class="icon-btn full" id="fullscreen" title="全屏 (F)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/></svg>全屏</button>
-  <button class="icon-btn mut" id="moreBtn" title="延时 / 提前结束 / 日志">更多 ▾</button>
+  <button class="icon-btn mut" id="moreBtn" title="延时 / 提前结束 / 报告">更多 ▾</button>
   <button class="icon-btn danger mut" id="stop" title="终止考试模式；终止后本场不再触发，并立即关闭声音"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="6" y="6" width="12" height="12" rx="1"/></svg>终止</button>
   <div class="menu" id="menu">
-   <button data-x="5">延时 5 分钟</button><button data-x="10">延时 10 分钟</button><button data-x="15">延时 15 分钟</button><button data-x="30">延时 30 分钟</button><hr>
-   <button id="endNow">提前结束考试</button><button id="openLog">导出今日日志</button><hr>
-    <button id="mIncident">记录考场事件…</button><button id="mTicker">发布滚动通知…</button><button id="mCorrection">发布试题更正…</button><hr>
-    <button id="mRehearse">提醒预演（不响铃）</button><button id="mReplay">回放最近一场的提醒</button><button id="mQr">手机遥控二维码</button><hr>
-    <button id="mDocx">导出监考记录单（Word）</button><button id="mPrint">监考记录单（可打印 / 存 PDF）</button><button id="mCsv">导出历史记录（Excel）</button><hr>
-    <button id="mLayout">自定义看板布局…</button><button id="mProj">投影仪版式（P）</button><button id="mClock">切换表盘样式（A）</button>
+   <div class="mg">计时控制</div>
+   <button data-x="5">延时 +5 分钟</button><button data-x="10">延时 +10 分钟</button><button data-x="15">延时 +15 分钟</button><button data-x="30">延时 +30 分钟</button>
+   <button id="endNow">提前结束考试</button><button id="mPage">更新试卷页码进度…</button><hr>
+   <div class="mg">考场记录与广播</div>
+   <button id="mIncident">记录考场事件…</button><button id="mTicker">发布滚动通知…</button><button id="mCorrection">发布试题更正…</button><hr>
+   <div class="mg">预演与联动</div>
+   <button id="mRehearse">提醒预演（不响铃）</button><button id="mReplay">回放最近一场的提醒</button><button id="mQr">手机遥控二维码</button><hr>
+   <div class="mg">报告与导出</div>
+   <button id="mRetro">本场考试复盘报告</button><button id="mSemester">学期统计报告</button><button id="mIcs">导出日历（iCal .ics）</button>
+   <button id="mDocx">监考记录单（Word）</button><button id="mPrint">监考记录单（打印 / PDF）</button><button id="mCsv">导出历史记录（Excel）</button><button id="openLog">导出今日日志</button><hr>
+   <div class="mg">画面与布局</div>
+   <button id="mLayout">自定义看板布局…</button><button id="mProj">投影仪版式（P）</button><button id="mClock">切换表盘样式（A）</button>
   </div>
  </div>
 </header>
@@ -115,6 +146,7 @@ body.snap .actions,body.snap .modal-wrap{display:none!important}
   <div class="eyebrow" id="phaseCode">PREPARATION / 考前准备</div>
   <h1 id="subject">正在读取考试…</h1>
   <div class="detected" id="detected">正在与 ClassIsland 课表同步</div><div class="motto" id="motto"></div>
+  <div class="pause-banner" id="pauseBanner"><span id="pauseText">⏸ 考试已暂停计时，恢复后将自动顺延全部提醒</span><button class="icon-btn warn mut" id="resumeTimerBtn">▶ 恢复计时</button></div>
   <div class="phase-label" id="phaseLabel">距离考试开始</div>
   <div class="timerow"><div class="time" id="time">--:--:--</div><div id="analogWrap"><svg id="analog" viewBox="0 0 200 200"></svg></div></div>
   <div class="chips" id="chips"></div>
@@ -122,7 +154,7 @@ body.snap .actions,body.snap .modal-wrap{display:none!important}
   <div class="track"><div class="fill" id="fill"></div><div class="fillwrap" id="markers"></div></div>
   <div class="ticks"><span id="tickStart">--:--:--</span><span id="tickEnd">--:--:--</span></div>
   <div class="corr" id="corr"><b>试题更正 / CORRECTION</b><div id="corrText"></div></div>
-   <div class="summary" id="summary"><h3>本场考试已结束</h3><p id="summaryText"></p></div>
+   <div class="summary" id="summary"><h3>本场考试已结束</h3><p id="summaryText"></p><div class="sbtns mut"><button onclick="window.open('/api/report/retrospective?i=-1','_blank')">查看复盘报告</button><button onclick="window.open('/api/report?fmt=html','_blank')">打印监考记录单</button><button onclick="window.open('/annual','_blank')">年度回顾</button></div></div>
  </section>
  <aside class="side">
   <div class="side-block" data-m="schedule"><label>考试时段 / SCHEDULE</label><strong id="schedule">--:-- — --:--</strong><p id="venue"></p></div>
@@ -134,12 +166,24 @@ body.snap .actions,body.snap .modal-wrap{display:none!important}
  </aside>
 </main>
 <div id="ticker"><span id="tickerText"></span></div>
-<footer class="footer"><span id="footLeft">LOCALHOST ONLY · 数据不离开此电脑</span><span class="school-motto" id="schoolMotto"></span><span><kbd>F</kbd> 全屏 <kbd>M</kbd> 迷你 <kbd>P</kbd> 投影 <kbd>A</kbd> 表盘 <kbd>T</kbd> 主题 <kbd>+</kbd><kbd>−</kbd> 字号 <kbd>D</kbd> 显示 <kbd>S</kbd> 静音</span></footer>
+<footer class="footer"><span id="footLeft">LOCALHOST ONLY · 数据不离开此电脑</span><span class="school-motto" id="schoolMotto"></span><span><kbd>F</kbd> 全屏 <kbd>B</kbd> 侧栏 <kbd>M</kbd> 迷你 <kbd>P</kbd> 投影 <kbd>A</kbd> 表盘 <kbd>T</kbd> 主题 <kbd>K</kbd> 暂停 <kbd>S</kbd> 静音</span></footer>
 </div>
+<div class="drawer-mask" id="drawerMask"></div>
+<nav class="drawer" id="drawer">
+ <h3>EXAM MODE · 导航</h3>
+ <a href="/">⏱ 考试主看板</a>
+ <a href="/lookup" target="_blank">🧭 考场查询与导航页</a>
+ <a href="/overview" target="_blank">🖥 全校考场总览大屏</a>
+ <a href="/annual" target="_blank">🎉 年度考试回顾</a>
+ <a href="/api/report/semester" target="_blank" class="mut">📊 学期统计报告</a>
+ <a href="/api/report/retrospective?i=-1" target="_blank" class="mut">📝 最近一场复盘报告</a>
+ <a href="/api/calendar.ics" target="_blank">📅 导出 iCal 日历</a>
+ <button id="drawerClose" style="margin-top:auto;color:var(--muted)">关闭导航</button>
+</nav>
 <div class="ro-badge">只读看板 · READ ONLY</div>
 <div class="announce" id="announce"><div class="box"><small id="annTitle"></small><h2 id="annText"></h2></div></div>
 <div class="modal-wrap" id="subjectModal"><div class="modal"><small>START CHECK / 开考前确认</small><h2>这场考试考什么？</h2><p>已从课表识别到 <b id="detectedSubject">—</b>。请选择本次考试科目；确认结果会同步回插件设置，并用于所有语音和横幅模板。</p><div class="subjects" id="subjects"></div><input class="custom" id="customSubject" maxlength="40" placeholder="输入自定义考试科目"><button class="primary" id="confirmSubject">确认科目并进入考试模式</button></div></div>
-<div class="idle" id="idle"><div><span class="live" style="justify-content:center"><i class="dot"></i>EXAM MODE</span><h2 id="idleTitle">等待下一场考试</h2><div class="next-time" id="idleCountdown"></div><p id="idleText">插件会在周测开始前 5 分钟自动打开此页面。</p><p class="examday" id="examDay"></p><div class="today-list" id="idleToday"></div><div class="row"><button class="primary ghost mut" id="idleRehearse">提醒预演</button><select class="primary ghost" id="idleReplay" style="width:auto"></select><button class="primary ghost mut" id="idleCsv">导出历史</button></div><div><button class="primary mut" id="resume" style="display:none">恢复被终止的考试</button><button class="primary mut" id="demo">运行 90 秒全链路演练</button></div></div></div>
+<div class="idle" id="idle"><div><span class="live" style="justify-content:center"><i class="dot"></i>EXAM MODE</span><h2 id="idleTitle">等待下一场考试</h2><div class="next-time" id="idleCountdown"></div><p id="idleText">插件会在周测开始前 5 分钟自动打开此页面。</p><p class="examday" id="examDay"></p><div class="today-list" id="idleToday"></div><div class="row"><button class="primary ghost mut" id="idleRehearse">提醒预演</button><select class="primary ghost" id="idleReplay" style="width:auto"></select><button class="primary ghost mut" id="idleCsv">导出历史</button><button class="primary ghost" onclick="window.open('/lookup','_blank')">考场查询</button><button class="primary ghost" onclick="window.open('/overview','_blank')">全校总览</button><button class="primary ghost" onclick="window.open('/annual','_blank')">年度回顾</button></div><div><button class="primary mut" id="resume" style="display:none">恢复被终止的考试</button><button class="primary mut" id="demo">运行 90 秒全链路演练</button></div></div></div>
 <div class="modal-wrap" id="formModal"><div class="modal"><small id="fmSmall">FORM</small><h2 id="fmTitle"></h2><p id="fmDesc"></p><div id="fmBody"></div><div class="btnrow"><button class="primary" id="fmOk">确定</button><button class="primary ghost" id="fmCancel" style="margin-top:0">取消</button></div></div></div>
 <div class="modal-wrap" id="qrModal"><div class="modal"><small>REMOTE / 手机遥控</small><h2>手机扫码遥控</h2><p id="qrDesc"></p><div class="qrbox"><canvas id="qrCanvas" width="10" height="10"></canvas><code id="qrUrl"></code></div><button class="primary ghost" id="qrClose">关闭</button></div></div>
 <div class="rehearse" id="rehearse"><h2 id="rhTitle">提醒预演</h2><div class="vt" id="rhClock">--:--:--</div><div class="btnrow"><button class="primary" id="rhPlay" style="flex:none;padding:.7rem 1.6rem">▶ 播放</button><select class="primary ghost" id="rhSpeed" style="width:auto;margin:0"><option value="30">×30</option><option value="60" selected>×60</option><option value="120">×120</option><option value="300">×300</option></select><button class="primary ghost" id="rhClose" style="flex:none;margin:0;padding:.7rem 1.6rem">关闭</button></div><div class="rl" id="rhList"></div></div>
@@ -174,7 +218,11 @@ function toggleMini(){mini=!mini;try{localStorage.setItem('exam.mini',mini?'1':'
 
 /* ---------- 网络 ---------- */
 async function post(url,body){const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','X-Exam-Token':TOKEN},body:JSON.stringify(body)});let j={};try{j=await r.json()}catch(e){}if(!r.ok||j.ok===false){const err=Error(j.error||'操作失败');err.needConfirm=!!j.needConfirm;err.hint=j.hint||'';throw err}return j}
-const PIN_ACTIONS=['stop','extend','endnow','resume','incident','ticker','correction'];
+const PIN_ACTIONS=['stop','extend','endnow','resume','pause','unpause','page','incident','ticker','correction'];
+let sideCollapsed=false,lastPulseSec=-1;
+try{sideCollapsed=localStorage.getItem('exam.side')==='1'}catch(e){}
+function toggleSide(){sideCollapsed=!sideCollapsed;try{localStorage.setItem('exam.side',sideCollapsed?'1':'0')}catch(e){}document.body.classList.toggle('side-collapsed',sideCollapsed);$('sideBtn').classList.toggle('on',sideCollapsed)}
+document.body.classList.toggle('side-collapsed',sideCollapsed);
 async function getPin(){if(Date.now()-pinCache.t<90000)return pinCache.v;const r=await openForm('需要 PIN','请输入操作 PIN（监考员 / 教务 / 管理员，权限逐级）。',[{id:'pin',label:'PIN',type:'password'}]);return r?r.pin:null}
 async function control(action,extra){const body=Object.assign({action},extra||{});
  if(state&&state.pinRequired&&PIN_ACTIONS.includes(action)){const pin=await getPin();if(pin===null)return false;body.pin=pin}
@@ -249,9 +297,13 @@ function render(){
   document.body.classList.remove('warn','danger');
   return;
  }
- const s=state,now=nowMs(),start=new Date(s.startIso),end=new Date(s.endIso),close=new Date(s.closeIso);
- let target=s.phase==='Armed'?start:s.phase==='Running'?end:close;
+ const s=state,paused=!!s.paused,now=paused&&s.pausedAtIso?new Date(s.pausedAtIso).getTime():nowMs(),start=new Date(s.startIso),end=new Date(s.endIso),close=new Date(s.closeIso);
+ let target=s.phase==='Armed'?start:(s.phase==='Running'||s.phase==='Paused')?end:close;
  const remain=target-now;
+ document.body.classList.toggle('paused',paused);
+ $('pauseBtn').textContent=paused?'恢复':'暂停';$('pauseBtn').classList.toggle('on',paused);
+ if(paused)$('pauseText').textContent='⏸ 考试已暂停计时'+(s.pauseReason?'（'+s.pauseReason+'）':'')+' · 已暂停 '+plain((s.totalPausedSeconds||0)*1000)+'，恢复后自动顺延全部提醒';
+ if(s.weekParityText){$('parityPill').style.display='inline-block';$('parityPill').textContent=s.weekParityText}
  $('subject').textContent=s.subject||s.detectedSubject||'考试';
  $('detected').textContent=s.demo?'90 秒全链路演练 · 所有提醒均真实触发':`课表识别：${s.detectedSubject}${s.title?'　·　'+s.title:''}${s.room?'　·　'+s.room:''}`;
  $('motto').textContent=s.phase==='Armed'?s.motto:'';
@@ -268,10 +320,11 @@ function render(){
  if(s.phase==='Running'){if(s.dangerMinutes>0&&mins<=s.dangerMinutes)lvl='danger';else if(s.warnMinutes>0&&mins<=s.warnMinutes)lvl='warn'}
  $('time').classList.toggle('ended',s.phase==='Cooldown');$('time').classList.toggle('warn',lvl==='warn');$('time').classList.toggle('danger',lvl==='danger');
  document.body.classList.toggle('warn',lvl==='warn');document.body.classList.toggle('danger',lvl==='danger');
- $('phaseCode').textContent=s.phase==='Armed'?'PREPARATION / 考前准备':s.phase==='Running'?'EXAM IN PROGRESS / 考试进行中':'COMPLETED / 等待自动关闭';
- $('progressCaption').textContent=s.phase==='Armed'?'考前准备进度':s.phase==='Running'?'本场考试进度':'自动关闭进度';
+ $('phaseCode').textContent=s.phase==='Armed'?'PREPARATION / 考前准备':s.phase==='Running'?'EXAM IN PROGRESS / 考试进行中':s.phase==='Paused'?'PAUSED / 计时已暂停':'COMPLETED / 等待自动关闭';
+ $('progressCaption').textContent=s.phase==='Armed'?'考前准备进度':s.phase==='Running'?'本场考试进度':s.phase==='Paused'?'本场考试进度（已冻结）':'自动关闭进度';
  let p=s.progress;
- if(remain>0&&target-s.serverNowUnixMs>0)p=Math.min(1,Math.max(0,s.progress+(now-s.serverNowUnixMs)/(target-s.serverNowUnixMs)*(1-s.progress)));else if(now>=target)p=1;
+ if(!paused){if(remain>0&&target-s.serverNowUnixMs>0)p=Math.min(1,Math.max(0,s.progress+(now-s.serverNowUnixMs)/(target-s.serverNowUnixMs)*(1-s.progress)));else if(now>=target)p=1;}
+ if(!paused&&s.phase==='Running'&&s.finalTickSeconds>0){const rs=Math.ceil(remain/1000);if(rs>=1&&rs<=s.finalTickSeconds&&rs!==lastPulseSec){lastPulseSec=rs;document.body.classList.add('tickpulse');setTimeout(()=>document.body.classList.remove('tickpulse'),140)}}
  $('percent').textContent=(p*100).toFixed(1)+'%';$('fill').style.width=(p*100)+'%';if(cs!=='digital')drawAnalog(now,p);
  renderMarkers(s);
  [...$('markers').children].forEach(m=>m.classList.toggle('passed',parseFloat(m.dataset.f)<=p));
@@ -286,8 +339,11 @@ function render(){
  if(s.phase==='Running'&&s.pacingText)chips.push(['pace','当前阶段 · '+s.pacingText]);
  if(s.lateEntryIso&&s.phase!=='Cooldown'){const t=new Date(s.lateEntryIso);chips.push([now>=t?'off':'on',(now>=t?'入场已截止 ':'入场截止 ')+hm(t)])}
  if(s.earliestLeaveIso&&s.phase!=='Cooldown'){const t=new Date(s.earliestLeaveIso);chips.push([now>=t?'on':'',(now>=t?'已可交卷离场 ':'最早交卷离场 ')+hm(t)])}
+ if(s.splitLabel)chips.push(['split',s.splitLabel]);
+ if(s.totalPages>0)chips.push(['page',`试卷进度 · 第 ${s.currentPage||1} / ${s.totalPages} 页`]);
+ if(s.conflicts&&s.conflicts.length)chips.push(['warn',`⚠ ${s.conflicts.length} 处排程冲突`]);
  if(s.muted)chips.push(['off','已静音']);
- const ck=JSON.stringify(chips);if($('chips').dataset.k!==ck){$('chips').dataset.k=ck;$('chips').innerHTML='';chips.forEach(c=>{const e=document.createElement('span');e.className='chip '+c[0];e.textContent=c[1];$('chips').appendChild(e)})}
+ const ck=JSON.stringify(chips);if($('chips').dataset.k!==ck){$('chips').dataset.k=ck;$('chips').innerHTML='';chips.forEach(c=>{const e=document.createElement('span');e.className='chip '+c[0];e.textContent=c[1];if(c[0]==='page')e.onclick=()=>$('mPage').click();if(c[0]==='warn')e.title=(s.conflicts||[]).join('\n');$('chips').appendChild(e)})}
  /* 结束总结 */
  const sm=$('summary');sm.classList.toggle('show',s.phase==='Cooldown');
  if(s.phase==='Cooldown'){const used=Math.max(0,Math.round((end-start)/60000));$('summaryText').innerHTML=`<b>${esc(s.subject)}</b> 实际用时 <b>${Math.floor(used/60)?Math.floor(used/60)+' 小时 ':''}${used%60} 分钟</b>${s.extendedMinutes?`（含延时 ${s.extendedMinutes} 分钟）`:''}${s.endedEarly?'，已提前结束':''}。本场共触发 <b>${s.firedCount}</b> 次提醒。<br>请立即停笔，按顺序整理试卷，等待监考老师收卷。`}
@@ -302,7 +358,12 @@ setInterval(()=>{const r=state&&state.rules;if(!r||r.length<2)return;const el=$(
 
 /* ---------- 交互 ---------- */
 async function fullscreen(){try{if(!document.fullscreenElement)await document.documentElement.requestFullscreen();else await document.exitFullscreen()}catch(e){}}
-$('fullscreen').onclick=fullscreen;$('themeBtn').onclick=cycleTheme;$('modeBtn').onclick=cycleMode;$('miniBtn').onclick=toggleMini;
+$('fullscreen').onclick=fullscreen;$('themeBtn').onclick=cycleTheme;$('modeBtn').onclick=cycleMode;$('miniBtn').onclick=toggleMini;$('sideBtn').onclick=toggleSide;
+$('navBtn').onclick=()=>{$('drawer').classList.add('show');$('drawerMask').classList.add('show')};
+const closeDrawer=()=>{$('drawer').classList.remove('show');$('drawerMask').classList.remove('show')};
+$('drawerClose').onclick=closeDrawer;$('drawerMask').onclick=closeDrawer;
+async function togglePause(){if(!state||!state.active)return;if(state.paused){if(await control('unpause'))refresh()}else{const r=await openForm('暂停考试计时','暂停期间倒计时与所有提醒都会冻结；恢复后将按实际暂停时长自动顺延结束时间与全部提醒。',[{id:'reason',label:'暂停原因（可选）',placeholder:'例如：突发广播 / 试卷补发 / 设备检修',max:80}],'立即暂停');if(r&&await control('pause',{reason:r.reason}))refresh()}}
+$('pauseBtn').onclick=togglePause;$('resumeTimerBtn').onclick=togglePause;
 $('fsUp').onclick=()=>setFs(fs+.1);$('fsDown').onclick=()=>setFs(fs-.1);
 $('muteBtn').onclick=async()=>{await control('mute',{on:!(state&&state.muted)});refresh()};
 $('stop').onclick=async()=>{if(!confirm('确定终止当前考试模式？\n\n· 铃声和语音会立即关闭\n· 本场考试今天不会再次触发\n· 其他 ClassIsland 提醒会立即恢复'))return;if(await control('stop'))showClosed()};
@@ -314,7 +375,7 @@ $('openLog').onclick=()=>window.open('/api/log','_blank');
 $('demo').onclick=async()=>{await control('demo');refresh()};
 $('resume').onclick=async()=>{await control('resume');refresh()};
 document.addEventListener('keydown',e=>{if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||e.ctrlKey||e.metaKey||e.altKey)return;
- switch(e.key.toLowerCase()){case'f':fullscreen();break;case'm':toggleMini();break;case'p':toggleProj();break;case'a':cycleClock();break;case't':cycleTheme();break;case'd':cycleMode();break;case's':if(!document.body.classList.contains('ro'))$('muteBtn').click();break;case'+':case'=':setFs(fs+.1);break;case'-':case'_':setFs(fs-.1);break;case'escape':$('menu').classList.remove('show');$('announce').classList.remove('show');$('rehearse').classList.remove('show');stopRh();break}});
+ switch(e.key.toLowerCase()){case'f':fullscreen();break;case'b':toggleSide();break;case'm':toggleMini();break;case'p':toggleProj();break;case'a':cycleClock();break;case't':cycleTheme();break;case'd':cycleMode();break;case'k':if(!document.body.classList.contains('ro'))togglePause();break;case's':if(!document.body.classList.contains('ro'))$('muteBtn').click();break;case'+':case'=':setFs(fs+.1);break;case'-':case'_':setFs(fs-.1);break;case'escape':$('menu').classList.remove('show');$('announce').classList.remove('show');$('rehearse').classList.remove('show');closeDrawer();stopRh();break}});
 
 /* ---------- v1.2：服务端配置应用 ---------- */
 function applyServer(n){
@@ -362,11 +423,15 @@ function openForm(title,desc,fields,okText){return new Promise(res=>{
  $('formModal').classList.add('show');const first=body.querySelector('input,textarea,select');if(first)first.focus()})}
 
 /* ---------- 考场事件 / 滚动通知 / 试题更正 ---------- */
-$('mIncident').onclick=async()=>{const r=await openForm('记录考场事件','带时间戳写入监考记录单；事件不会显示在看板上。',[{id:'type',label:'类型',type:'select',options:['迟到','上厕所','换答题卡','违纪','缺考','设备异常','其他']},{id:'seat',label:'座位号（可选）',max:20},{id:'note',label:'说明（可选）',type:'textarea',max:120}],'记录');if(r&&await control('incident',r))refresh()};
+$('mIncident').onclick=async()=>{const opts=(state&&state.incidentTypes&&state.incidentTypes.length)?state.incidentTypes:['迟到','上厕所','换答题卡','违纪','缺考','设备异常','其他'];const r=await openForm('记录考场事件','带时间戳写入监考记录单；事件不会显示在看板上。',[{id:'type',label:'类型',type:'select',options:opts},{id:'seat',label:'座位号（可选）',max:20},{id:'note',label:'说明（可选）',type:'textarea',max:120}],'记录');if(r&&await control('incident',r))refresh()};
+$('mPage').onclick=async()=>{const r=await openForm('更新试卷页码进度','配合提醒规则引擎（如「进入最后一页 => …」），达到条件时自动触发提醒。',[{id:'current',label:'当前页码',type:'number',value:(state&&state.currentPage)||1},{id:'total',label:'试卷总页数',type:'number',value:(state&&state.totalPages)||4}],'更新');if(r&&await control('page',{current:+r.current||1,total:+r.total||0}))refresh()};
 $('mTicker').onclick=async()=>{const r=await openForm('滚动通知','在看板底部滚动显示一行通知；留空并确定即可清除。',[{id:'text',label:'通知内容',type:'textarea',value:(state&&state.ticker)||'',max:200}],'发布');if(r&&await control('ticker',r))refresh()};
 $('mCorrection').onclick=async()=>{const r=await openForm('试题更正 / 补充说明','以大字覆盖层展示、同步横幅与语音，并记录发布时间。',[{id:'text',label:'更正内容',type:'textarea',max:200}],'发布更正');if(r&&r.text.trim()&&await control('correction',r))refresh()};
 
 /* ---------- 报告导出 ---------- */
+$('mRetro').onclick=()=>window.open('/api/report/retrospective?i=-1','_blank');
+$('mSemester').onclick=()=>window.open('/api/report/semester','_blank');
+$('mIcs').onclick=()=>window.open('/api/calendar.ics','_blank');
 $('mDocx').onclick=()=>window.open('/api/report?fmt=docx','_blank');
 $('mPrint').onclick=()=>window.open('/api/report?fmt=html','_blank');
 $('mCsv').onclick=()=>window.open('/api/history?fmt=xlsx','_blank');

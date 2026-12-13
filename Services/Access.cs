@@ -47,8 +47,7 @@ public static class Access
         return (false, "", level == 0 ? "PIN 不正确" : $"权限不足，需要「{LevelName(required)}」及以上的 PIN");
     }
 
-    private static bool Same(string a, string b) =>
-        CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(a), Encoding.UTF8.GetBytes(b));
+    private static bool Same(string stored, string candidate) => PinCrypto.Verify(stored, candidate);
 }
 
 /// <summary>需要二次确认码的操作（例如超长延时）。</summary>

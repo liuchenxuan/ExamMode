@@ -11,7 +11,7 @@ public static class PlanBuilder
     public static List<PlanEntry> Build(DateTime start, DateTime end,
         IReadOnlyList<TimeSpan> before, IReadOnlyList<TimeSpan> during,
         TimeSpan prebell, TimeSpan lateEntry, TimeSpan earliestLeave, IReadOnlyList<PacingPoint> pacing,
-        TimeSpan notice = default)
+        TimeSpan notice = default, TimeSpan paused = default, IReadOnlyList<RuleEngine.Rule>? rules = null, string? subject = null)
     {
         var list = new List<PlanEntry>();
         foreach (var o in before) list.Add(new PlanEntry(start - o, "before", $"考前提醒 · 还剩 {Parsing.FormatOffset(o)}", $"before:{o}", o));
@@ -25,11 +25,20 @@ public static class PlanBuilder
         }
         foreach (var p in pacing)
         {
-            var at = start + p.At;
+            var at = start + paused + p.At;
             if (at < end) list.Add(new PlanEntry(at, "pacing", $"节奏提示 · {p.Text}", $"pacing:{p.At}", p.At, p.Text));
         }
-        if (lateEntry > TimeSpan.Zero && start + lateEntry < end) list.Add(new PlanEntry(start + lateEntry, "late", "迟到入场截止", "late", lateEntry));
-        if (earliestLeave > TimeSpan.Zero && start + earliestLeave < end) list.Add(new PlanEntry(start + earliestLeave, "leave", "允许交卷离场", "leave", earliestLeave));
+        if (lateEntry > TimeSpan.Zero && start + paused + lateEntry < end) list.Add(new PlanEntry(start + paused + lateEntry, "late", "迟到入场截止", "late", lateEntry));
+        if (earliestLeave > TimeSpan.Zero && start + paused + earliestLeave < end) list.Add(new PlanEntry(start + paused + earliestLeave, "leave", "允许交卷离场", "leave", earliestLeave));
+        if (rules is not null)
+        {
+            foreach (var r in rules)
+            {
+                if (!RuleEngine.MatchesSubject(r, subject ?? "")) continue;
+                if (RuleEngine.EstimateAt(r, start, end, paused) is { } at)
+                    list.Add(new PlanEntry(at, "rule", $"规则 · {r.ConditionText} → {r.Message}", r.Id, TimeSpan.Zero, r.Message));
+            }
+        }
         list.Add(new PlanEntry(end, "end", "结束铃 + 结束提示", "end"));
         return list.OrderBy(x => x.At).ThenBy(x => x.Kind == "end" ? 1 : 0).ToList();
     }
@@ -38,11 +47,13 @@ public static class PlanBuilder
     {
         var o = Offsets.For(s, subject);
         return Build(start, end, o.Before, o.During, o.Prebell, o.Late, o.Leave, Parsing.Pacing(s.PacingPlan),
-            s.NoticeEnabled ? TimeSpan.FromSeconds(s.NoticeLeadSeconds) : TimeSpan.Zero);
+            s.NoticeEnabled ? TimeSpan.FromSeconds(s.NoticeLeadSeconds) : TimeSpan.Zero,
+            TimeSpan.Zero, RuleEngine.Parse(s.ReminderRules), subject);
     }
 
-    public static List<PlanEntry> FromSession(ExamSession s) =>
-        Build(s.Exam.Start, s.Exam.End, s.BeforeOffsets, s.DuringOffsets, s.PrebellOffset, s.LateEntryOffset, s.EarliestLeaveOffset, s.Pacing, s.NoticeLead);
+    public static List<PlanEntry> FromSession(ExamSession s, string? reminderRules = null) =>
+        Build(s.Exam.Start, s.Exam.End, s.BeforeOffsets, s.DuringOffsets, s.PrebellOffset, s.LateEntryOffset, s.EarliestLeaveOffset, s.Pacing, s.NoticeLead,
+            s.TotalPaused, reminderRules is null ? null : RuleEngine.Parse(reminderRules), s.Subject);
 }
 
 /// <summary>全局设置 + 分科目覆盖（SubjectPlans）合成的提醒时间点。</summary>

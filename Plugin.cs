@@ -27,6 +27,9 @@ public sealed class Plugin : PluginBase
         services.AddSingleton<ExamEvents>();
         services.AddSingleton<IExamModeApi>(sp => sp.GetRequiredService<ExamEvents>());
         services.AddSingleton<ExamScanner>();
+        services.AddSingleton<ScheduleWatcher>();
+        services.AddSingleton<OverviewHub>();
+        services.AddSingleton<SemesterReportService>();
         services.AddSingleton<SelfCheck>();
         services.AddSingleton<BellService>();
         AddSharedNotificationProvider<ExamNotificationProvider>(services);

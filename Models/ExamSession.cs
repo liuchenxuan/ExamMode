@@ -1,6 +1,6 @@
 namespace ExamMode.Models;
 
-public enum ExamPhase { Armed, Running, Cooldown, Closed }
+public enum ExamPhase { Armed, Running, Paused, Cooldown, Closed }
 
 public sealed record ExamDefinition
 {
@@ -10,6 +10,20 @@ public sealed record ExamDefinition
     public required DateTime End { get; init; }
     public string PlanName { get; init; } = "";
     public bool IsManual { get; init; }
+    // —— v1.3：考场、课表拆分与无缝衔接 ——
+    public string Room { get; init; } = "";
+    public string SplitGroupId { get; init; } = "";
+    public int SplitIndex { get; init; }
+    public int SplitCount { get; init; }
+    public bool SeamlessNext { get; init; }
+}
+
+public sealed class PauseRecord
+{
+    public DateTime StartedAt { get; set; }
+    public DateTime ResumedAt { get; set; }
+    public string Reason { get; set; } = "";
+    public double Seconds => Math.Max(0, (ResumedAt - StartedAt).TotalSeconds);
 }
 
 /// <summary>考试中的节奏提示：开考后 At 时给出一条文字提示。</summary>
@@ -45,6 +59,17 @@ public sealed class ExamSession
     public List<IncidentRecord> Incidents { get; } = [];
     public List<CorrectionRecord> Corrections { get; } = [];
     public int BellOk, BellFail, BannerOk, BannerFail, SpeechCount;
+
+    // —— v1.3：暂停/恢复、页码进度、最后音效、无缝衔接 ——
+    public ExamPhase PhaseBeforePause { get; set; } = ExamPhase.Running;
+    public DateTime? PausedAt { get; set; }
+    public string PauseReason { get; set; } = "";
+    public TimeSpan TotalPaused { get; set; }
+    public List<PauseRecord> Pauses { get; } = [];
+    public int CurrentPage { get; set; }
+    public int TotalPages { get; set; }
+    public int LastTickSecond { get; set; } = int.MaxValue;
+    public bool SeamlessHandover { get; set; }
 
     /// <summary>会话级取消令牌：手动终止时立刻取消，铃声、待发提醒、横幅都会随之中止。</summary>
     public CancellationTokenSource Cts { get; } = new();
@@ -185,4 +210,23 @@ public sealed class ExamStateDto
     public int ExtendConfirmMinutes { get; set; } = 15;
     public string ConfirmHint { get; set; } = "";
     public string[] Replays { get; set; } = [];
+
+    // —— v1.3 ——
+    public bool Paused { get; set; }
+    public string PausedAtIso { get; set; } = "";
+    public string PauseReason { get; set; } = "";
+    public int TotalPausedSeconds { get; set; }
+    public int PauseCount { get; set; }
+    public int CurrentPage { get; set; }
+    public int TotalPages { get; set; }
+    public string WeekParityText { get; set; } = "";
+    public string SplitLabel { get; set; } = "";
+    public int IncidentCount { get; set; }
+    public string[] IncidentTypes { get; set; } = [];
+    public string[] Conflicts { get; set; } = [];
+    public int FinalTickSeconds { get; set; }
+    public string FinalTickStyle { get; set; } = "tick";
+    public double FinalTickVolume { get; set; } = 0.35;
+    public bool EventDriven { get; set; }
+    public string LastSyncReason { get; set; } = "";
 }

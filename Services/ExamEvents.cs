@@ -15,6 +15,8 @@ public interface IExamModeApi
     ExamEventArgs? Current { get; }
     event EventHandler<ExamEventArgs>? ExamArmed;
     event EventHandler<ExamEventArgs>? ExamStarted;
+    event EventHandler<ExamEventArgs>? ExamPaused;
+    event EventHandler<ExamEventArgs>? ExamResumed;
     event EventHandler<ExamEventArgs>? ExamEnded;
     /// <summary>考试模式关闭时触发（含手动终止、课表移除、自动关闭），<see cref="ExamEventArgs.Reason"/> 说明原因。</summary>
     event EventHandler<ExamEventArgs>? ExamStopped;
@@ -27,6 +29,8 @@ public sealed class ExamEvents : IExamModeApi
     public ExamEventArgs? Current => _current;
     public event EventHandler<ExamEventArgs>? ExamArmed;
     public event EventHandler<ExamEventArgs>? ExamStarted;
+    public event EventHandler<ExamEventArgs>? ExamPaused;
+    public event EventHandler<ExamEventArgs>? ExamResumed;
     public event EventHandler<ExamEventArgs>? ExamEnded;
     public event EventHandler<ExamEventArgs>? ExamStopped;
 
@@ -35,6 +39,8 @@ public sealed class ExamEvents : IExamModeApi
 
     internal void RaiseArmed(ExamSession s) { _current = From(s); Safe(ExamArmed, _current); }
     internal void RaiseStarted(ExamSession s) { _current = From(s); Safe(ExamStarted, _current); }
+    internal void RaisePaused(ExamSession s, string reason) { _current = From(s, reason); Safe(ExamPaused, _current); }
+    internal void RaiseResumed(ExamSession s, string reason) { _current = From(s, reason); Safe(ExamResumed, _current); }
     internal void RaiseEnded(ExamSession s) { _current = From(s); Safe(ExamEnded, _current); }
     internal void RaiseStopped(ExamSession s, string reason) { var e = From(s, reason); _current = null; Safe(ExamStopped, e); }
 

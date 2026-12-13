@@ -66,12 +66,18 @@ public static partial class Parsing
         return list.OrderBy(x => x.At).ToList();
     }
 
-    public sealed record ManualExam(DateTime? Date, TimeSpan Start, TimeSpan End, string Subject);
+    /// <summary>Parity: "all" / "odd" / "even"。</summary>
+    public sealed record ManualExam(DateTime? Date, TimeSpan Start, TimeSpan End, string Subject, string Room = "", string Parity = "all");
 
     [GeneratedRegex(@"^\s*(?:(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})\s+)?(\d{1,2})[:：](\d{2})\s*[-—–~～至]\s*(\d{1,2})[:：](\d{2})\s+(.+?)\s*$")]
     private static partial Regex ManualLine();
 
-    /// <summary>每行 "2025-06-07 09:00-11:30 语文"；省略日期表示每天（仍受星期限制）。</summary>
+    [GeneratedRegex(@"\[(?:单周?|双周?|odd|even)\]", RegexOptions.IgnoreCase)]
+    private static partial Regex ParityTag();
+
+    /// <summary>
+    /// 每行 "2026-06-07 09:00-11:30 语文"；可选 "@考场" 与 "[单]"/"[双]"；省略日期表示每天（仍受星期与单双周限制）。
+    /// </summary>
     public static List<ManualExam> ManualExams(string? text, List<string>? errors = null)
     {
         var list = new List<ManualExam>();
@@ -87,11 +93,30 @@ public static partial class Parsing
                 var start = new TimeSpan(int.Parse(m.Groups[4].Value), int.Parse(m.Groups[5].Value), 0);
                 var end = new TimeSpan(int.Parse(m.Groups[6].Value), int.Parse(m.Groups[7].Value), 0);
                 if (end <= start) { errors?.Add(line); continue; }
-                list.Add(new ManualExam(date, start, end, m.Groups[8].Value.Trim()));
+                var rest = m.Groups[8].Value.Trim();
+                var parity = ExtractParity(ref rest);
+                var room = "";
+                var at = rest.LastIndexOf('@');
+                if (at > 0 && at < rest.Length - 1)
+                {
+                    room = rest[(at + 1)..].Trim();
+                    rest = rest[..at].Trim();
+                }
+                if (rest.Length == 0) { errors?.Add(line); continue; }
+                list.Add(new ManualExam(date, start, end, rest, room, parity));
             }
             catch { errors?.Add(line); }
         }
         return list;
+    }
+
+    public static string ExtractParity(ref string text)
+    {
+        var pm = ParityTag().Match(text);
+        if (!pm.Success) return "all";
+        var raw = pm.Value.Trim('[', ']').ToLowerInvariant();
+        text = ParityTag().Replace(text, "").Trim();
+        return raw is "单" or "单周" or "odd" ? "odd" : "even";
     }
 
     public static string FormatOffset(TimeSpan offset) =>
@@ -188,4 +213,72 @@ public static partial class Parsing
 
     public static TimeSpan? SingleMinutes(string? text) =>
         double.TryParse((text ?? "").Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var n) && n >= 0 && n <= 1440 ? TimeSpan.FromMinutes(n) : null;
+
+    // ───────────── v1.3 ─────────────
+
+    public static readonly string[] BuiltInIncidentTypes = ["迟到", "上厕所", "换答题卡", "违纪", "缺考", "设备异常", "其他"];
+
+    public static string[] IncidentTypes(string? custom)
+    {
+        var list = new List<string>(BuiltInIncidentTypes);
+        foreach (var item in Terms(custom))
+            if (item.Length is > 0 and <= 20 && !list.Contains(item, StringComparer.OrdinalIgnoreCase))
+                list.Insert(Math.Max(0, list.Count - 1), item); // 插在「其他」前面
+        return list.ToArray();
+    }
+
+    /// <summary>课表拆分片段：IsGap=true 表示两场之间的休息间隔；IsPercent=true 表示按整节课百分比；Start/End 非空表示绝对子时段。</summary>
+    public sealed record SplitPart(string Subject, double Value, bool IsPercent, bool IsGap, TimeSpan? Start = null, TimeSpan? End = null);
+    public sealed record SplitRule(string MatchSubject, string Parity, List<SplitPart> Parts);
+
+    [GeneratedRegex(@"^(\d{1,2})[:：](\d{2})\s*[-—–~～至]\s*(\d{1,2})[:：](\d{2})\s+(.+)$")]
+    private static partial Regex SplitRangeRegex();
+
+    /// <summary>
+    /// 课表拆分规则，每行一条：
+    /// <c>周测=物理:45,化学:45</c>（无间隔衔接）
+    /// <c>周测=物理:40,间隔:5,化学:45</c>（含休息间隔）
+    /// <c>理综周测=物理:50%,化学:50%</c>（按比例）
+    /// <c>周测[单]=09:00-09:45 物理 | 09:45-10:30 化学</c>（绝对子时段 + 单双周）
+    /// </summary>
+    public static List<SplitRule> SplitRules(string? text, List<string>? errors = null)
+    {
+        var list = new List<SplitRule>();
+        foreach (var line in Lines(text))
+        {
+            if (line.StartsWith('#') || line.StartsWith("//")) continue;
+            var eq = line.IndexOfAny(['=', '＝']);
+            if (eq <= 0 || eq >= line.Length - 1) { errors?.Add(line); continue; }
+            var key = line[..eq].Trim();
+            var parity = ExtractParity(ref key);
+            var rhs = line[(eq + 1)..].Trim();
+            var parts = new List<SplitPart>();
+            var tokens = rhs.Split([',', '，', '|', ';', '；'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            var ok = true;
+            foreach (var tok in tokens)
+            {
+                var rm = SplitRangeRegex().Match(tok);
+                if (rm.Success)
+                {
+                    var st = new TimeSpan(int.Parse(rm.Groups[1].Value), int.Parse(rm.Groups[2].Value), 0);
+                    var en = new TimeSpan(int.Parse(rm.Groups[3].Value), int.Parse(rm.Groups[4].Value), 0);
+                    if (en <= st) { ok = false; break; }
+                    parts.Add(new SplitPart(rm.Groups[5].Value.Trim(), 0, false, false, st, en));
+                    continue;
+                }
+                var c = tok.LastIndexOfAny([':', '：']);
+                if (c <= 0 || c >= tok.Length - 1) { ok = false; break; }
+                var name = tok[..c].Trim();
+                var valRaw = tok[(c + 1)..].Trim();
+                var isPct = valRaw.EndsWith('%');
+                if (isPct) valRaw = valRaw[..^1].Trim();
+                if (!double.TryParse(valRaw, NumberStyles.Float, CultureInfo.InvariantCulture, out var val) || val <= 0) { ok = false; break; }
+                var isGap = name is "间隔" or "休息" or "空档" || name.Equals("gap", StringComparison.OrdinalIgnoreCase) || name.Equals("break", StringComparison.OrdinalIgnoreCase);
+                parts.Add(new SplitPart(name, val, isPct, isGap));
+            }
+            if (!ok || key.Length == 0 || parts.Count(p => !p.IsGap) < 2) { errors?.Add(line); continue; }
+            list.Add(new SplitRule(key, parity, parts));
+        }
+        return list;
+    }
 }

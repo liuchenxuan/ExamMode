@@ -81,8 +81,28 @@ public sealed class SelfCheck(ExamScanner scanner, SettingsStore store, ExamWebS
         var voices = s.SpeechEngine == "sapi" ? SpeechControl.ListVoices() : [];
         if (s.SpeechEngine == "sapi") Add(voices.Length > 0, voices.Length > 0 ? $"独立语音（SAPI）可用，共 {voices.Length} 个声线" : "独立语音（SAPI）不可用，将回退到系统提示音与大字提醒");
         var levels = new[] { Access.EffectivePin(s, 1), Access.EffectivePin(s, 2), Access.EffectivePin(s, 3) };
-        if (levels.Any(x => x.Length > 0)) Add(true, $"权限：监考员 {(levels[0].Length > 0 ? "已设" : "无")} · 教务 {(s.AcademicPin.Length > 0 ? "已设" : "沿用上级")} · 管理员 {(s.AdminPin.Length > 0 ? "已设" : "沿用上级")}");
-        if (s.RemoteEnabled) Add(s.RemotePin.Length >= 4 && s.AllowLan, s.RemotePin.Length >= 4 ? (s.AllowLan ? "手机遥控已启用（需要遥控 PIN，连续输错会锁定 60 秒）" : "手机遥控已启用，但未开启局域网访问，手机无法连接") : "手机遥控的 PIN 过短（至少 4 位），遥控不会启用");
+        if (levels.Any(x => x.Length > 0))
+        {
+            var allHashed = new[] { s.StopPin, s.AcademicPin, s.AdminPin, s.RemotePin, s.ExtendConfirmCode }.Where(x => x.Length > 0).All(PinCrypto.IsHashed);
+            Add(allHashed, $"权限：监考员 {(levels[0].Length > 0 ? "已设" : "无")} · 教务 {(s.AcademicPin.Length > 0 ? "已设" : "沿用上级")} · 管理员 {(s.AdminPin.Length > 0 ? "已设" : "沿用上级")}（{(allHashed ? "PBKDF2 加盐哈希已启用" : "存在待迁移明文 PIN")}）");
+        }
+        if (s.RemoteEnabled) Add(s.RemotePin.Length > 0 && s.AllowLan, s.RemotePin.Length > 0 ? (s.AllowLan ? "手机遥控已启用（需要遥控 PIN，连续输错会锁定 60 秒）" : "手机遥控已启用，但未开启局域网访问，手机无法连接") : "手机遥控未设置 PIN，遥控不会启用");
+
+        // —— v1.3 ——
+        try
+        {
+            var today = clock.GetCurrentLocalDateTime().Date;
+            Add(true, $"单双周：{scanner.GetWeekParityText(today)}（筛选：{(s.WeekParityMode == "odd" ? "仅单周" : s.WeekParityMode == "even" ? "仅双周" : "全部")}）");
+            var conflicts = scanner.DetectConflicts(today, 14);
+            Add(conflicts.Count == 0, conflicts.Count == 0 ? "未来 14 天未检测到考试冲突" : $"检测到 {conflicts.Count} 处考试冲突：{conflicts[0].Message}");
+        }
+        catch (Exception ex) { Add(false, "冲突检测失败：" + ex.Message); }
+        var splitErr = new List<string>();
+        var splits = Parsing.SplitRules(s.SplitRules, splitErr);
+        if (s.SplitRules.Trim().Length > 0) Add(splitErr.Count == 0, splitErr.Count == 0 ? $"课表拆分规则有效（{splits.Count} 条）" : $"课表拆分规则有 {splitErr.Count} 行无法解析：{splitErr[0]}");
+        var ruleErr = new List<string>();
+        var rules = RuleEngine.Parse(s.ReminderRules, ruleErr);
+        if (s.ReminderRules.Trim().Length > 0) Add(ruleErr.Count == 0, ruleErr.Count == 0 ? $"提醒规则引擎有效（{rules.Count} 条）" : $"提醒规则有 {ruleErr.Count} 行无法解析：{ruleErr[0]}");
         if (s.UseHttps) Add(true, "看板使用 HTTPS 自签名证书：本机窗口自动信任，局域网设备首次访问需要手动信任");
         if (s.GuardExit || s.SuppressToasts || s.DuckOtherAudio) Add(OperatingSystem.IsWindows(), OperatingSystem.IsWindows() ? "系统联动已启用（仅考试期间生效，结束后自动还原）" : "系统联动仅支持 Windows");
         var audit1 = audit.Verify();

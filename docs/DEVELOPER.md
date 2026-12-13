@@ -23,6 +23,8 @@ api.ExamStopped += (_, e) => Log($"考试模式关闭：{e.Reason}");   // 手�
 |---|---|
 | `ExamArmed` | 考试被装载（考前 N 分钟，或演练 / 临时考试创建时） |
 | `ExamStarted` | 到达开考时间，进入考试进行中 |
+| `ExamPaused` | （v1.3）考试被暂停计时，`Reason` 为暂停原因 |
+| `ExamResumed` | （v1.3）考试恢复计时，`Reason` 为自动顺延时长文本 |
 | `ExamEnded` | 到达结束时间（含延时、提前结束），进入冷却期 |
 | `ExamStopped` | 考试模式关闭。`Reason` 为：`正常结束` · `提前结束` · `手动终止` · `课表移除` · `演练` |
 
@@ -36,6 +38,6 @@ api.ExamStopped += (_, e) => Log($"考试模式关闭：{e.Reason}");   // 手�
 
 ## 本地看板接口（仅本机，需要令牌）
 
-`GET /api/state` · `GET /api/plan` · `GET /api/replay?i=0` · `GET /api/report?fmt=docx|html` · `GET /api/history?fmt=csv|xlsx`
-`POST /api/control`（`stop / extend / endnow / mute / resume / incident / ticker / correction`，需要 `X-Exam-Token`，并受多级 PIN 约束）。
+`GET /api/state` · `GET /api/plan` · `GET /api/replay?i=0` · `GET /api/report?fmt=docx|html` · `GET /api/report/semester` · `GET /api/report/retrospective?i=-1` · `GET /api/history?fmt=csv|xlsx` · `GET /api/calendar.ics` · `GET /api/annual?year=2026` · `GET /api/lookup?q=...` · `GET /api/overview` · `GET /api/conflicts` · `GET /api/settings/history` · `GET /api/schedule/template?fmt=csv|xlsx`
+`POST /api/control`（`stop / extend / endnow / mute / resume / pause / unpause / page / rollback / incident / ticker / correction`，需要 `X-Exam-Token`，并受多级 PIN 约束）· `POST /api/schedule/import` · `POST /api/overview/report`。
 这些接口仅供插件自带看板使用，不保证稳定。

@@ -32,6 +32,9 @@ public sealed class SettingsStore
 
     public ExamSettings Settings { get; }
     public string ConfigFolder { get; }
+    public SettingsHistory History { get; }
+    private string _pendingReason = "修改设置";
+    private bool _suppressSave;
 
     public SettingsStore(string configFolder, ILogger<SettingsStore> logger)
     {
@@ -39,9 +42,45 @@ public sealed class SettingsStore
         _logger = logger;
         _path = Path.Combine(configFolder, "Settings.json");
         Directory.CreateDirectory(configFolder);
+        PinCrypto.Configure(configFolder);
+        History = new SettingsHistory(configFolder);
         Settings = Load();
+        if (ProtectSecrets(Settings))
+        {
+            try { File.WriteAllText(_path, JsonSerializer.Serialize(Settings, JsonOptions)); } catch { /* ignored */ }
+        }
+        History.Seed(JsonSerializer.Serialize(Settings, JsonOptions));
         SpeechControl.Settings = Settings;
-        Settings.PropertyChanged += (_, _) => RequestSave();
+        Settings.PropertyChanged += (_, e) =>
+        {
+            if (_suppressSave) return;
+            _pendingReason = string.IsNullOrEmpty(e.PropertyName) ? "修改设置" : $"修改 {e.PropertyName}";
+            RequestSave();
+        };
+    }
+
+    /// <summary>确保所有 PIN / 口令已使用 PBKDF2 + 随机盐或本地加密封装，返回是否有字段被转换。</summary>
+    public static bool ProtectSecrets(ExamSettings s)
+    {
+        var changed = false;
+        void HashPin(Func<string> get, Action<string> set)
+        {
+            var v = get();
+            if (v.Length > 0 && !PinCrypto.IsHashed(v)) { set(PinCrypto.Hash(v)); changed = true; }
+        }
+        HashPin(() => s.StopPin, v => s.StopPin = v);
+        HashPin(() => s.AcademicPin, v => s.AcademicPin = v);
+        HashPin(() => s.AdminPin, v => s.AdminPin = v);
+        HashPin(() => s.RemotePin, v => s.RemotePin = v);
+        HashPin(() => s.ExtendConfirmCode, v => s.ExtendConfirmCode = v);
+        HashPin(() => s.OverviewToken, v => s.OverviewToken = v);
+        if (s.SignPassphrase.Length > 0 && !PinCrypto.IsSignKey(s.SignPassphrase))
+        { s.SignPassphrase = PinCrypto.ProtectSignPassphrase(s.SignPassphrase); changed = true; }
+        if (s.LogArchivePassword.Length > 0 && !PinCrypto.IsProtected(s.LogArchivePassword))
+        { s.LogArchivePassword = PinCrypto.ProtectSecret(s.LogArchivePassword); changed = true; }
+        if (s.SmtpPassword.Length > 0 && !PinCrypto.IsProtected(s.SmtpPassword))
+        { s.SmtpPassword = PinCrypto.ProtectSecret(s.SmtpPassword); changed = true; }
+        return changed;
     }
 
     /// <summary>读取并清空升级时产生的迁移说明（引擎启动后写入日志）。</summary>
@@ -87,8 +126,13 @@ public sealed class SettingsStore
             s.SetupDone = true;   // 老用户不再弹出首次使用向导
             if (s.StopPin.Length > 0)
                 _migrationNotes.Add("旧版停止 PIN 已沿用为「监考员 / 教务 / 管理员」三级共用 PIN，可在设置页分别设置。");
-            _migrationNotes.Add($"配置已从 v{from} 迁移到 v{ExamSettings.CurrentSchema}，旧配置已备份：{Path.GetFileName(backup)}");
         }
+        if (from < 3)
+        {
+            if (ProtectSecrets(s))
+                _migrationNotes.Add("安全升级：所有 PIN / 确认码已自动升级为 PBKDF2-SHA256 + 随机盐哈希存储，口令已加密，不再保留明文。");
+        }
+        _migrationNotes.Add($"配置已从 v{from} 迁移到 v{ExamSettings.CurrentSchema}，旧配置已备份：{Path.GetFileName(backup)}");
     }
 
     public void RequestSave()
@@ -105,24 +149,47 @@ public sealed class SettingsStore
         }, TaskScheduler.Default);
     }
 
-    public void Flush()
+    public void Flush(string? reason = null)
     {
         try
         {
             lock (_saveGate)
             {
+                _suppressSave = true;
+                try { ProtectSecrets(Settings); } finally { _suppressSave = false; }
                 Directory.CreateDirectory(ConfigFolder);
+                var json = JsonSerializer.Serialize(Settings, JsonOptions);
                 var temp = _path + ".tmp";
-                File.WriteAllText(temp, JsonSerializer.Serialize(Settings, JsonOptions));
+                File.WriteAllText(temp, json);
                 File.Move(temp, _path, true);
+                History.RecordIfChanged(json, reason ?? _pendingReason);
+                _pendingReason = "修改设置";
             }
         }
         catch (Exception ex) { _logger.LogWarning(ex, "考试模式配置保存失败"); }
     }
 
+    public bool Rollback(string revisionId)
+    {
+        var snap = History.LoadSnapshot(revisionId);
+        if (snap is null) return false;
+        lock (_saveGate)
+        {
+            _suppressSave = true;
+            try
+            {
+                Settings.CopyFrom(snap);
+                Settings.SchemaVersion = ExamSettings.CurrentSchema;
+            }
+            finally { _suppressSave = false; }
+        }
+        Flush($"回滚到 {revisionId}");
+        return true;
+    }
+
     // —— 带签名的导入 / 导出 ——
 
-    private static byte[] SigningKey(string passphrase) => SHA256.HashData(Encoding.UTF8.GetBytes("ExamMode|config|" + passphrase));
+    private static byte[] SigningKey(string passphrase) => PinCrypto.ResolveSignKey(passphrase);
 
     private static string Sign(ExamSettings settings, string passphrase) =>
         Convert.ToBase64String(HMACSHA256.HashData(SigningKey(passphrase), Encoding.UTF8.GetBytes(JsonSerializer.Serialize(settings, CompactOptions))));
@@ -174,7 +241,7 @@ public sealed class SettingsStore
         Settings.SignPassphrase = keepPassphrase;
         Settings.SchemaVersion = ExamSettings.CurrentSchema;
         Settings.SetupDone = true;
-        Flush();
+        Flush("导入配置");
         return new ImportOutcome(status, message);
     }
 
@@ -183,6 +250,6 @@ public sealed class SettingsStore
         try { File.Copy(_path, Path.Combine(ConfigFolder, "Settings.before-reset.json"), true); } catch { /* first run */ }
         Settings.CopyFrom(new ExamSettings());
         Settings.SetupDone = true;
-        Flush();
+        Flush("恢复默认设置");
     }
 }
