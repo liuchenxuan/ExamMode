@@ -30,17 +30,32 @@ public sealed class BellService(IAudioService audio, SettingsStore store, ILogge
     {
         token.ThrowIfCancellationRequested();
         var path = ResolvePath(kind);
+        var s = store.Settings;
+        var capped = false;
+        // 自定义 WAV：裁剪过长铃声并加淡入淡出；其他格式只能按时长截断。
+        if ((s.BellMaxSeconds > 0 || s.BellFadeSeconds > 0) && !path.StartsWith(Path.Combine(store.ConfigFolder, "Bells"), StringComparison.OrdinalIgnoreCase))
+        {
+            var processed = WavProcessor.TryProcess(path, Path.Combine(store.ConfigFolder, "Bells", "cache"), s.BellMaxSeconds, s.BellFadeSeconds);
+            if (processed is not null) path = processed; else capped = s.BellMaxSeconds > 0;
+        }
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(token);
         var id = Guid.NewGuid();
         _playing[id] = cts;
         try
         {
-            var repeat = Math.Clamp(store.Settings.BellRepeat, 1, 3);
+            var repeat = Math.Clamp(s.BellRepeat, 1, 3);
             for (var i = 0; i < repeat; i++)
             {
                 cts.Token.ThrowIfCancellationRequested();
-                // 必须 await：调用方只有在这里返回后才发送开考/结束提示。
-                await audio.PlayAudioAsync(path, store.Settings.BellVolume, cts.Token);
+                using var cap = new CancellationTokenSource();
+                using var link = CancellationTokenSource.CreateLinkedTokenSource(cts.Token, cap.Token);
+                if (capped) cap.CancelAfter(TimeSpan.FromSeconds(s.BellMaxSeconds));
+                try
+                {
+                    // 必须 await：调用方只有在这里返回后才发送开考/结束提示。
+                    await audio.PlayAudioAsync(path, s.BellVolume, link.Token);
+                }
+                catch (OperationCanceledException) when (cap.IsCancellationRequested && !cts.IsCancellationRequested) { /* 到达最大时长，视为正常播放完毕 */ }
                 if (i < repeat - 1) await Task.Delay(450, cts.Token);
             }
         }
@@ -121,5 +136,73 @@ public sealed class BellService(IAudioService audio, SettingsStore store, ILogge
         var value = (short)Math.Clamp(sample * short.MaxValue, short.MinValue, short.MaxValue);
         stream.WriteByte((byte)(value & 0xff));
         stream.WriteByte((byte)((value >> 8) & 0xff));
+    }
+}
+
+/// <summary>对 16 位 PCM WAV 做时长裁剪与淡入淡出，结果缓存到 Bells/cache。其他格式返回 null。</summary>
+public static class WavProcessor
+{
+    public static string? TryProcess(string source, string cacheFolder, int maxSeconds, double fadeSeconds)
+    {
+        try
+        {
+            if (!source.EndsWith(".wav", StringComparison.OrdinalIgnoreCase) || !File.Exists(source)) return null;
+            var info = new FileInfo(source);
+            var key = Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(System.Text.Encoding.UTF8.GetBytes($"{source}|{info.Length}|{info.LastWriteTimeUtc.Ticks}|{maxSeconds}|{fadeSeconds}")))[..16];
+            var output = Path.Combine(cacheFolder, key + ".wav");
+            if (File.Exists(output)) return output;
+            var bytes = File.ReadAllBytes(source);
+            if (!Process(bytes, maxSeconds, fadeSeconds, out var result)) return null;
+            Directory.CreateDirectory(cacheFolder);
+            File.WriteAllBytes(output, result);
+            return output;
+        }
+        catch { return null; }
+    }
+
+    public static bool Process(byte[] wav, int maxSeconds, double fadeSeconds, out byte[] result)
+    {
+        result = wav;
+        if (wav.Length < 44 || System.Text.Encoding.ASCII.GetString(wav, 0, 4) != "RIFF" || System.Text.Encoding.ASCII.GetString(wav, 8, 4) != "WAVE") return false;
+        int pos = 12, channels = 0, rate = 0, bits = 0, dataStart = -1, dataLength = 0;
+        short format = 0;
+        while (pos + 8 <= wav.Length)
+        {
+            var id = System.Text.Encoding.ASCII.GetString(wav, pos, 4);
+            var size = BitConverter.ToInt32(wav, pos + 4);
+            if (size < 0) return false;
+            if (id == "fmt ") { format = BitConverter.ToInt16(wav, pos + 8); channels = BitConverter.ToInt16(wav, pos + 10); rate = BitConverter.ToInt32(wav, pos + 12); bits = BitConverter.ToInt16(wav, pos + 22); }
+            else if (id == "data") { dataStart = pos + 8; dataLength = Math.Min(size, wav.Length - dataStart); break; }
+            pos += 8 + size + (size & 1);
+        }
+        if (format != 1 || bits != 16 || channels <= 0 || rate <= 0 || dataStart < 0) return false;
+        var frame = channels * 2;
+        var frames = dataLength / frame;
+        if (maxSeconds > 0) frames = Math.Min(frames, rate * maxSeconds);
+        var fade = (int)(fadeSeconds * rate);
+        fade = Math.Min(fade, frames / 2);
+        var data = new byte[frames * frame];
+        Buffer.BlockCopy(wav, dataStart, data, 0, data.Length);
+        if (fade > 0)
+            for (var f = 0; f < frames; f++)
+            {
+                var gain = 1.0;
+                if (f < fade) gain = (double)f / fade;
+                else if (f >= frames - fade) gain = (double)(frames - 1 - f) / fade;
+                if (gain >= 1) continue;
+                for (var c = 0; c < channels; c++)
+                {
+                    var i = f * frame + c * 2;
+                    var v = (short)(BitConverter.ToInt16(data, i) * gain);
+                    data[i] = (byte)(v & 0xff); data[i + 1] = (byte)((v >> 8) & 0xff);
+                }
+            }
+        using var ms = new MemoryStream();
+        using var w = new BinaryWriter(ms);
+        w.Write("RIFF"u8.ToArray()); w.Write(36 + data.Length); w.Write("WAVE"u8.ToArray());
+        w.Write("fmt "u8.ToArray()); w.Write(16); w.Write((short)1); w.Write((short)channels); w.Write(rate); w.Write(rate * frame); w.Write((short)frame); w.Write((short)16);
+        w.Write("data"u8.ToArray()); w.Write(data.Length); w.Write(data);
+        result = ms.ToArray();
+        return true;
     }
 }

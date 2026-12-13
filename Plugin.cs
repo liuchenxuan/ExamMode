@@ -17,9 +17,15 @@ public sealed class Plugin : PluginBase
     public override void Initialize(HostBuilderContext context, IServiceCollection services)
     {
         Directory.CreateDirectory(PluginConfigFolder);
+        CrashReporter.Install(PluginConfigFolder, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
         services.AddSingleton(sp => new SettingsStore(PluginConfigFolder, sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<SettingsStore>>()));
         services.AddSingleton(sp => sp.GetRequiredService<SettingsStore>().Settings);
         services.AddSingleton<ExamJournal>();
+        services.AddSingleton<AuditLog>();
+        services.AddSingleton<SystemGuards>();
+        services.AddSingleton<UpdateChecker>();
+        services.AddSingleton<ExamEvents>();
+        services.AddSingleton<IExamModeApi>(sp => sp.GetRequiredService<ExamEvents>());
         services.AddSingleton<ExamScanner>();
         services.AddSingleton<SelfCheck>();
         services.AddSingleton<BellService>();

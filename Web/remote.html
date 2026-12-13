@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>监考遥控 · 考试模式</title>
+<style>
+:root{--bg:#0b1411;--panel:#13241e;--ink:#f1f0e8;--muted:#9aa8a3;--accent:#d9ff73;--danger:#ff8b72;--line:rgba(255,255,255,.14)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;padding:1rem;max-width:560px;margin:auto}
+h1{font-size:1.2rem;margin:.2rem 0 1rem;letter-spacing:.08em}.card{background:var(--panel);border:1px solid var(--line);border-radius:1rem;padding:1rem;margin-bottom:.9rem}
+.big{font-size:2.6rem;font-variant-numeric:tabular-nums;font-weight:300}.muted{color:var(--muted);font-size:.85rem}
+input,textarea,select{width:100%;background:transparent;border:1px solid var(--line);border-radius:.7rem;padding:.8rem;color:var(--ink);font:inherit;margin:.3rem 0}select option{color:#000}
+button{width:100%;border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:.8rem;padding:.95rem;font:inherit;margin:.3rem 0}button.p{background:var(--accent);color:#12200e;border:0;font-weight:700}button.d{color:var(--danger)}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem}.msg{min-height:1.4rem;font-size:.85rem;color:var(--accent)}.msg.err{color:var(--danger)}
+</style>
+</head>
+<body>
+<h1>监考遥控 · REMOTE</h1>
+<div class="card"><div class="muted" id="subj">正在连接…</div><div class="big" id="left">--:--:--</div><div class="muted" id="phase"></div></div>
+<div class="card"><label class="muted">遥控 PIN（仅保存在本次浏览中）</label><input id="pin" type="password" inputmode="numeric" autocomplete="off" placeholder="输入遥控 PIN"><div class="msg" id="msg"></div></div>
+<div class="card"><div class="grid"><button data-x="5">延时 5 分钟</button><button data-x="10">延时 10 分钟</button><button data-x="15">延时 15 分钟</button></div><button id="mute">静音 / 取消静音</button><div class="muted">遥控最多延时 <span id="maxext">15</span> 分钟；更长的延时请在看板上操作。</div></div>
+<div class="card"><label class="muted">滚动通知（留空发送即清除）</label><textarea id="ticker" rows="2" maxlength="200"></textarea><button class="p" id="sendTicker">发布滚动通知</button></div>
+<div class="card"><label class="muted">试题更正 / 补充说明</label><textarea id="corr" rows="2" maxlength="200"></textarea><button class="p" id="sendCorr">发布更正</button></div>
+<div class="card"><label class="muted">考场事件</label><select id="itype"><option>迟到</option><option>上厕所</option><option>换答题卡</option><option>违纪</option><option>缺考</option><option>设备异常</option><option>其他</option></select><input id="iseat" placeholder="座位号（可选）" maxlength="20"><input id="inote" placeholder="说明（可选）" maxlength="120"><button id="sendInc">记录事件</button></div>
+<script>
+const $=id=>document.getElementById(id),pad=n=>String(n).padStart(2,'0');let st=null,base=0,perf=0;
+$('pin').value=sessionStorage.getItem('rpin')||'';$('pin').oninput=()=>sessionStorage.setItem('rpin',$('pin').value);
+function say(t,err){const m=$('msg');m.textContent=t;m.className='msg'+(err?' err':'')}
+async function act(body){body.pin=$('pin').value;if(!body.pin){say('请先输入遥控 PIN',true);return}
+ try{const r=await fetch('/api/remote',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const j=await r.json();if(!r.ok||j.ok===false)throw Error(j.error||'操作失败');say('已执行 ✓');poll()}catch(e){say(e.message,true)}}
+document.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>act({action:'extend',minutes:+b.dataset.x}));
+$('mute').onclick=()=>act({action:'mute',on:!(st&&st.muted)});
+$('sendTicker').onclick=()=>act({action:'ticker',text:$('ticker').value});
+$('sendCorr').onclick=()=>{if($('corr').value.trim())act({action:'correction',text:$('corr').value})};
+$('sendInc').onclick=()=>act({action:'incident',type:$('itype').value,seat:$('iseat').value,note:$('inote').value});
+async function poll(){try{const r=await fetch('/api/state',{cache:'no-store'});st=await r.json();base=st.serverNowUnixMs;perf=performance.now();$('maxext').textContent=st.extendConfirmMinutes;draw()}catch(e){$('subj').textContent='连接中断，正在重试…'}}
+function draw(){if(!st)return;if(!st.active){$('subj').textContent='当前没有进行中的考试';$('left').textContent='--:--:--';$('phase').textContent=st.nextExamText||'';return}
+ const now=base+(performance.now()-perf),target=new Date(st.phase==='Armed'?st.startIso:st.phase==='Running'?st.endIso:st.closeIso).getTime();let s=Math.max(0,Math.ceil((target-now)/1000));
+ $('subj').textContent=(st.subject||'考试')+(st.muted?' · 已静音':'')+(st.extendedMinutes?' · 已延时 '+st.extendedMinutes+' 分钟':'');$('left').textContent=pad(Math.floor(s/3600))+':'+pad(Math.floor(s%3600/60))+':'+pad(s%60);$('phase').textContent=st.phaseText}
+setInterval(poll,2000);setInterval(draw,250);poll();
+</script>
+</body></html>

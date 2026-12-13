@@ -2,42 +2,65 @@ using ExamMode.Models;
 
 namespace ExamMode.Services;
 
-public sealed record PlanEntry(DateTime At, string Kind, string Label);
+/// <summary>一条提醒计划。Key 与引擎的去重键一致；Offset / Text 用于重新构造提醒。</summary>
+public sealed record PlanEntry(DateTime At, string Kind, string Label, string Key = "", TimeSpan Offset = default, string? Text = null);
 
-/// <summary>把设置展开成一场考试的完整提醒时间表：用于设置页预览与网页进度条刻度。</summary>
+/// <summary>把设置展开成一场考试的完整提醒时间表：设置页预览、网页进度条刻度、提醒预演与引擎触发都用它。</summary>
 public static class PlanBuilder
 {
     public static List<PlanEntry> Build(DateTime start, DateTime end,
         IReadOnlyList<TimeSpan> before, IReadOnlyList<TimeSpan> during,
-        TimeSpan prebell, TimeSpan lateEntry, TimeSpan earliestLeave, IReadOnlyList<PacingPoint> pacing)
+        TimeSpan prebell, TimeSpan lateEntry, TimeSpan earliestLeave, IReadOnlyList<PacingPoint> pacing,
+        TimeSpan notice = default)
     {
         var list = new List<PlanEntry>();
-        foreach (var o in before) list.Add(new PlanEntry(start - o, "before", $"考前提醒 · 还剩 {Parsing.FormatOffset(o)}"));
-        if (prebell > TimeSpan.Zero) list.Add(new PlanEntry(start - prebell, "prebell", "预备铃"));
-        list.Add(new PlanEntry(start, "start", "开考铃 + 开考提示"));
+        foreach (var o in before) list.Add(new PlanEntry(start - o, "before", $"考前提醒 · 还剩 {Parsing.FormatOffset(o)}", $"before:{o}", o));
+        if (prebell > TimeSpan.Zero) list.Add(new PlanEntry(start - prebell, "prebell", "预备铃", "prebell", prebell));
+        if (notice > TimeSpan.Zero) list.Add(new PlanEntry(start - notice, "notice", "考生须知朗读", "notice", notice));
+        list.Add(new PlanEntry(start, "start", "开考铃 + 开考提示", "start"));
         foreach (var o in during)
         {
             var at = end - o;
-            if (at >= start) list.Add(new PlanEntry(at, "during", $"考试中提醒 · 距结束 {Parsing.FormatOffset(o)}"));
+            if (at >= start) list.Add(new PlanEntry(at, "during", $"考试中提醒 · 距结束 {Parsing.FormatOffset(o)}", $"during:{o}", o));
         }
         foreach (var p in pacing)
         {
             var at = start + p.At;
-            if (at < end) list.Add(new PlanEntry(at, "pacing", $"节奏提示 · {p.Text}"));
+            if (at < end) list.Add(new PlanEntry(at, "pacing", $"节奏提示 · {p.Text}", $"pacing:{p.At}", p.At, p.Text));
         }
-        if (lateEntry > TimeSpan.Zero && start + lateEntry < end) list.Add(new PlanEntry(start + lateEntry, "late", "迟到入场截止"));
-        if (earliestLeave > TimeSpan.Zero && start + earliestLeave < end) list.Add(new PlanEntry(start + earliestLeave, "leave", "允许交卷离场"));
-        list.Add(new PlanEntry(end, "end", "结束铃 + 结束提示"));
+        if (lateEntry > TimeSpan.Zero && start + lateEntry < end) list.Add(new PlanEntry(start + lateEntry, "late", "迟到入场截止", "late", lateEntry));
+        if (earliestLeave > TimeSpan.Zero && start + earliestLeave < end) list.Add(new PlanEntry(start + earliestLeave, "leave", "允许交卷离场", "leave", earliestLeave));
+        list.Add(new PlanEntry(end, "end", "结束铃 + 结束提示", "end"));
         return list.OrderBy(x => x.At).ThenBy(x => x.Kind == "end" ? 1 : 0).ToList();
     }
 
-    public static List<PlanEntry> FromSettings(ExamSettings s, DateTime start, DateTime end) => Build(start, end,
-        Parsing.Minutes(s.BeforeMinutes), Parsing.Minutes(s.DuringMinutes),
-        TimeSpan.FromMinutes(s.PrebellMinutes), TimeSpan.FromMinutes(s.LateEntryMinutes),
-        TimeSpan.FromMinutes(s.EarliestLeaveMinutes), Parsing.Pacing(s.PacingPlan));
+    public static List<PlanEntry> FromSettings(ExamSettings s, DateTime start, DateTime end, string? subject = null)
+    {
+        var o = Offsets.For(s, subject);
+        return Build(start, end, o.Before, o.During, o.Prebell, o.Late, o.Leave, Parsing.Pacing(s.PacingPlan),
+            s.NoticeEnabled ? TimeSpan.FromSeconds(s.NoticeLeadSeconds) : TimeSpan.Zero);
+    }
 
     public static List<PlanEntry> FromSession(ExamSession s) =>
-        Build(s.Exam.Start, s.Exam.End, s.BeforeOffsets, s.DuringOffsets, s.PrebellOffset, s.LateEntryOffset, s.EarliestLeaveOffset, s.Pacing);
+        Build(s.Exam.Start, s.Exam.End, s.BeforeOffsets, s.DuringOffsets, s.PrebellOffset, s.LateEntryOffset, s.EarliestLeaveOffset, s.Pacing, s.NoticeLead);
+}
+
+/// <summary>全局设置 + 分科目覆盖（SubjectPlans）合成的提醒时间点。</summary>
+public sealed record Offsets(List<TimeSpan> Before, List<TimeSpan> During, TimeSpan Prebell, TimeSpan Late, TimeSpan Leave)
+{
+    public static Offsets For(ExamSettings s, string? subject)
+    {
+        var o = new Offsets(Parsing.Minutes(s.BeforeMinutes), Parsing.Minutes(s.DuringMinutes),
+            TimeSpan.FromMinutes(s.PrebellMinutes), TimeSpan.FromMinutes(s.LateEntryMinutes), TimeSpan.FromMinutes(s.EarliestLeaveMinutes));
+        if (string.IsNullOrWhiteSpace(subject)) return o;
+        if (!Parsing.SubjectPlans(s.SubjectPlans).TryGetValue(subject.Trim(), out var plan)) return o;
+        if (plan.TryGetValue("before", out var b)) o = o with { Before = Parsing.Minutes(b) };
+        if (plan.TryGetValue("during", out var d)) o = o with { During = Parsing.Minutes(d) };
+        if (plan.TryGetValue("prebell", out var p) && Parsing.SingleMinutes(p) is { } pv) o = o with { Prebell = pv };
+        if (plan.TryGetValue("late", out var l) && Parsing.SingleMinutes(l) is { } lv) o = o with { Late = lv };
+        if (plan.TryGetValue("leave", out var e) && Parsing.SingleMinutes(e) is { } ev) o = o with { Leave = ev };
+        return o;
+    }
 }
 
 /// <summary>一键应用的常用考试预设。</summary>

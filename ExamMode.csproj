@@ -6,7 +6,7 @@
     <EnableDynamicLoading>true</EnableDynamicLoading>
     <AssemblyName>ExamMode</AssemblyName>
     <RootNamespace>ExamMode</RootNamespace>
-    <Version>1.1.0</Version>
+    <Version>1.2.0</Version>
     <CreateCipx>false</CreateCipx>
   </PropertyGroup>
   <ItemGroup>
@@ -19,9 +19,11 @@
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Web\index.html" />
+    <EmbeddedResource Include="Web\remote.html" />
     <None Update="manifest.yml"><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></None>
     <None Update="README.md"><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></None>
     <None Update="README.FUTURE.md"><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></None>
+    <None Update="CHANGELOG.md"><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></None>
     <None Update="icon.png"><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></None>
   </ItemGroup>
 </Project>

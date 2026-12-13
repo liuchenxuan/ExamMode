@@ -16,10 +16,14 @@ public sealed class ExamEngine : BackgroundService
     private readonly BellService _bells;
     private readonly ExamWebServer _web;
     private readonly ExamJournal _journal;
+    private readonly AuditLog _audit;
+    private readonly SystemGuards _guards;
+    private readonly ExamEvents _events;
+    private readonly UpdateChecker _updates;
     private readonly ILogger<ExamEngine> _logger;
     private readonly object _gate = new();
     private readonly Channel<WorkItem> _queue = Channel.CreateUnbounded<WorkItem>();
-    private readonly List<string> _events = [];
+    private readonly List<string> _eventLog = [];
     private readonly HashSet<string> _finished = new(StringComparer.Ordinal);
     private readonly HashSet<string> _blockedSources = new(StringComparer.OrdinalIgnoreCase);
     private IReadOnlyList<ExamDefinition> _today = [];
@@ -34,15 +38,36 @@ public sealed class ExamEngine : BackgroundService
     private int _announcementId;
     private bool _muted;
     private int _revision;
+    private TimeSpan _sim;
+    private string _ticker = "";
+    private string _examDayText = "";
+    private DateTime _examDayNoticed = DateTime.MinValue;
+    private DateTime _lastExamDayCalc = DateTime.MinValue;
+    private DateTime _lastUpdateCheck = DateTime.MinValue;
+    private string _confirmCode = "";
+    private DateTime _confirmUntil = DateTime.MinValue;
+    private string _lastShownText = "";
+    private DateTime _lastShownAt = DateTime.MinValue;
 
     public ExamEngine(IExactTimeService clock, SettingsStore store, ExamScanner scanner,
-        IExamNotifier notifications, BellService bells, ExamWebServer web, ExamJournal journal, ILogger<ExamEngine> logger)
+        IExamNotifier notifications, BellService bells, ExamWebServer web, ExamJournal journal,
+        AuditLog audit, SystemGuards guards, ExamEvents events, UpdateChecker updates, ILogger<ExamEngine> logger)
     {
         _clock = clock; _store = store; _scanner = scanner;
-        _notifications = notifications; _bells = bells; _web = web; _journal = journal; _logger = logger;
+        _notifications = notifications; _bells = bells; _web = web; _journal = journal;
+        _audit = audit; _guards = guards; _events = events; _updates = updates; _logger = logger;
         _web.Attach(this);
-        _previousNow = _clock.GetCurrentLocalDateTime();
+        _previousNow = Now();
     }
+
+    /// <summary>引擎使用的「现在」：ClassIsland 精确时间 + 模拟偏移（调试用的「模拟某天」）。</summary>
+    private DateTime Now() => _clock.GetCurrentLocalDateTime() + _sim;
+
+    public bool IsSimulating => _sim != TimeSpan.Zero;
+    public string PendingConfirm { get { lock (_gate) return _confirmUntil > Now() ? _confirmCode : ""; } }
+    public IReadOnlyList<string> AuditTail(int count) => _audit.Tail(count);
+    public (bool Ok, int Count, string Message) VerifyAudit() => _audit.Verify();
+    public UpdateChecker.Result UpdateStatus => _updates.Last;
 
     // ───────────────────────── 对外状态 ─────────────────────────
 
@@ -72,11 +97,11 @@ public sealed class ExamEngine : BackgroundService
     {
         get
         {
-            var now = _clock.GetCurrentLocalDateTime();
+            var now = Now();
             lock (_gate)
             {
                 if (_session is null)
-                    return _nextStart is { } next && next > now ? $"距下一场开考 {Clock(next - now)}" : "当前没有进行中的考试模式";
+                    return (IsSimulating ? "【模拟】" : "") + (_nextStart is { } next && next > now ? $"距下一场开考 {Clock(next - now)}" : _examDayText.Length > 0 ? _examDayText : "当前没有进行中的考试模式");
                 var s = _session;
                 var text = s.Phase switch
                 {
@@ -84,12 +109,12 @@ public sealed class ExamEngine : BackgroundService
                     ExamPhase.Running => $"距结束 {Clock(s.Exam.End - now)}",
                     _ => $"考试已结束，{Clock(s.CloseAt - now)} 后自动关闭"
                 };
-                return (s.IsDemo ? "【演练】" : "") + text + (_muted ? " · 已静音" : "") + (s.ExtendedMinutes > 0 ? $" · 已延时 {s.ExtendedMinutes} 分钟" : "");
+                return (s.IsDemo ? "【演练】" : "") + (IsSimulating ? "【模拟】" : "") + text + (_muted ? " · 已静音" : "") + (s.ExtendedMinutes > 0 ? $" · 已延时 {s.ExtendedMinutes} 分钟" : "");
             }
         }
     }
 
-    public IReadOnlyList<string> Events { get { lock (_gate) return _events.ToArray(); } }
+    public IReadOnlyList<string> Events { get { lock (_gate) return _eventLog.ToArray(); } }
 
     public IReadOnlyList<ExamDefinition> TodayExams { get { lock (_gate) return _today.ToArray(); } }
 
@@ -97,11 +122,10 @@ public sealed class ExamEngine : BackgroundService
     public string LogFolder => _journal.LogFolder;
     public IReadOnlyList<HistoryRecord> RecentHistory(int count) => _journal.Recent(count);
 
-    public bool CheckPin(string? pin)
-    {
-        var required = _store.Settings.StopPin;
-        return required.Length == 0 || string.Equals(required, pin ?? "", StringComparison.Ordinal);
-    }
+    public bool CheckPin(string? pin, int level = Access.Academic) => Access.Check(_store.Settings, pin, level).Ok;
+    public IReadOnlyList<HistoryRecord> QueryHistory(string? text = null, string? result = null) => _journal.Query(text, result);
+    public StatsSummary Stats() => _journal.Stats();
+    public void AuditRemoteFailure(string ip) => _audit.Write("遥控", "PIN 错误", ip);
 
     private static string Clock(TimeSpan span)
     {
@@ -115,6 +139,11 @@ public sealed class ExamEngine : BackgroundService
     {
         var worker = ProcessQueueAsync(stoppingToken);
         Log("考试模式服务已启动；时间源：ClassIsland 精确时间");
+        foreach (var note in _store.TakeMigrationNotes()) Log(note);
+        _guards.Recover();
+        var compat = HostCompat.Detect();
+        Log($"宿主 ClassIsland {compat.Version}：{compat.Summary}", compat.HasCompletedToken && compat.HasSourceGuid ? "INFO" : "WARN");
+        if (CrashReporter.Pending(_store.ConfigFolder) is > 0 and var crashes) Log($"发现 {crashes} 份上次运行遗留的崩溃报告（配置目录 Crash 文件夹），可在设置页导出诊断包", "WARN");
         try
         {
             using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(250));
@@ -139,6 +168,7 @@ public sealed class ExamEngine : BackgroundService
         lock (_gate) { old = _session; _session = null; _revision++; }
         try { old?.Cts.Cancel(); } catch { /* ignored */ }
         _bells.StopAll();
+        _guards.Leave();
         await _web.StopAsync();
         _store.Flush();
         await base.StopAsync(cancellationToken);
@@ -146,7 +176,7 @@ public sealed class ExamEngine : BackgroundService
 
     private void Tick()
     {
-        var now = _clock.GetCurrentLocalDateTime();
+        var now = Now();
         try { TickCore(now); }
         finally { _previousNow = now; }
     }
@@ -157,8 +187,11 @@ public sealed class ExamEngine : BackgroundService
         lock (_gate) session = _session;
 
         var jump = (now - _previousNow).TotalSeconds;
-        if (session is not null && Math.Abs(jump) > 5)
-            Log($"检测到时间跳变 {jump:+0.#;-0.#} 秒（校时、系统休眠或手动改时间），已按新时间重新校准提醒");
+        if (Math.Abs(jump) > 5)
+        {
+            if (session is not null) Log($"检测到时间跳变 {jump:+0.#;-0.#} 秒（校时、系统休眠或手动改时间），已按新时间重新校准提醒");
+            _web.ResetReopen();   // 休眠恢复后让看板尽快自动恢复
+        }
 
         if (session is null)
         {
@@ -179,18 +212,27 @@ public sealed class ExamEngine : BackgroundService
             return;
         }
 
-        if (now - _lastScan > TimeSpan.FromSeconds(20))
+        if (now - _lastScan > TimeSpan.FromSeconds(session.Phase == ExamPhase.Armed ? 10 : 20))
         {
             _lastScan = now;
             var exams = ScanSafely(now.Date);
             lock (_gate) _today = exams;
+            // 临时调课联动：装载后到开考前，课表有任何调整都会立刻重算提醒计划。
+            if (session.Phase == ExamPhase.Armed && !session.IsDemo && !session.Exam.Id.StartsWith("quick-", StringComparison.Ordinal))
+            {
+                Reconcile(session, now, exams, quiet: true);
+                lock (_gate) session = _session;
+                if (session is null) return;
+            }
         }
         if (now - _lastWatchdog > TimeSpan.FromSeconds(5))
         {
             _lastWatchdog = now;
             Watchdog(session);
+            _guards.Tick();
         }
 
+        var plan = PlanBuilder.FromSession(session);
         if (now < session.Exam.Start)
         {
             session.Phase = ExamPhase.Armed;
@@ -201,14 +243,10 @@ public sealed class ExamEngine : BackgroundService
                 Recheck(session, now);
                 lock (_gate) session = _session;
                 if (session is null) return;
+                plan = PlanBuilder.FromSession(session);
             }
-            foreach (var offset in session.BeforeOffsets)
-            {
-                if (Due(session.Exam.Start - offset, now, TimeSpan.FromSeconds(45)))
-                    FireOnce(session, $"before:{offset}", new WorkItem(session.Exam.Id, WorkKind.Before, offset));
-            }
-            if (session.PrebellOffset > TimeSpan.Zero && Due(session.Exam.Start - session.PrebellOffset, now, TimeSpan.FromSeconds(45)))
-                FireOnce(session, "prebell", new WorkItem(session.Exam.Id, WorkKind.Prebell, session.PrebellOffset));
+            foreach (var e in plan)
+                if (e.Kind is "before" or "prebell" or "notice" && Due(e.At, now, TimeSpan.FromSeconds(45))) FireEntry(session, plan, e);
         }
         else if (now < session.Exam.End)
         {
@@ -217,27 +255,14 @@ public sealed class ExamEngine : BackgroundService
                 session.Phase = ExamPhase.Running;
                 Bump();
                 Log($"{session.Subject}考试开始");
+                _events.RaiseStarted(session);
             }
-            if (Due(session.Exam.Start, now, TimeSpan.FromSeconds(90)))
-                FireOnce(session, "start", new WorkItem(session.Exam.Id, WorkKind.Start, TimeSpan.Zero));
-            foreach (var offset in session.DuringOffsets)
+            foreach (var e in plan)
             {
-                var at = session.Exam.End - offset;
-                if (at >= session.Exam.Start && Due(at, now, TimeSpan.FromSeconds(45)))
-                    FireOnce(session, $"during:{offset}", new WorkItem(session.Exam.Id, WorkKind.During, offset));
+                if (e.Kind == "start") { if (Due(e.At, now, TimeSpan.FromSeconds(90))) FireEntry(session, plan, e); }
+                else if (e.Kind is "during" or "pacing" or "late" or "leave" && Due(e.At, now, TimeSpan.FromSeconds(45))) FireEntry(session, plan, e);
             }
-            foreach (var point in session.Pacing)
-            {
-                var at = session.Exam.Start + point.At;
-                if (at < session.Exam.End && Due(at, now, TimeSpan.FromSeconds(45)))
-                    FireOnce(session, $"pacing:{point.At}", new WorkItem(session.Exam.Id, WorkKind.Notice, point.At, point.Text, "答题节奏"));
-            }
-            if (session.LateEntryOffset > TimeSpan.Zero && session.Exam.Start + session.LateEntryOffset < session.Exam.End
-                && Due(session.Exam.Start + session.LateEntryOffset, now, TimeSpan.FromSeconds(45)))
-                FireOnce(session, "late", new WorkItem(session.Exam.Id, WorkKind.Notice, session.LateEntryOffset, _store.Settings.LateEntryTemplate, "入场截止"));
-            if (session.EarliestLeaveOffset > TimeSpan.Zero && session.Exam.Start + session.EarliestLeaveOffset < session.Exam.End
-                && Due(session.Exam.Start + session.EarliestLeaveOffset, now, TimeSpan.FromSeconds(45)))
-                FireOnce(session, "leave", new WorkItem(session.Exam.Id, WorkKind.Notice, session.EarliestLeaveOffset, _store.Settings.EarliestLeaveTemplate, "允许离场"));
+            FinalCountdown(session, now);
         }
         else
         {
@@ -246,10 +271,39 @@ public sealed class ExamEngine : BackgroundService
                 session.Phase = ExamPhase.Cooldown;
                 Bump();
                 Log($"{session.Subject}考试结束；将在 {session.CloseAt:HH:mm:ss} 自动关闭");
+                _events.RaiseEnded(session);
+                ScheduleArchive(session);
             }
-            if (Due(session.Exam.End, now, TimeSpan.FromSeconds(90)))
-                FireOnce(session, "end", new WorkItem(session.Exam.Id, WorkKind.End, TimeSpan.Zero));
+            var end = plan.FirstOrDefault(e => e.Kind == "end");
+            if (end is not null && Due(end.At, now, TimeSpan.FromSeconds(90))) FireEntry(session, plan, end);
         }
+    }
+
+    private void FinalCountdown(ExamSession session, DateTime now)
+    {
+        var seconds = _store.Settings.FinalCountdownSeconds;
+        if (seconds <= 0 || IsMuted) return;
+        var remain = (int)Math.Ceiling((session.Exam.End - now).TotalSeconds);
+        if (remain < 1 || remain > seconds || remain >= session.LastCountdown) return;
+        session.LastCountdown = remain;
+        SpeechControl.Speak(remain.ToString());
+    }
+
+    private void ScheduleArchive(ExamSession session)
+    {
+        if (!_store.Settings.ArchiveScreenshot || session.IsDemo || session.Archived) return;
+        session.Archived = true;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(4000);
+                var name = string.Concat($"{session.Exam.Start:yyyyMMdd-HHmm}-{session.Subject}".Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
+                var path = Path.Combine(_store.ConfigFolder, "Archive", name + ".png");
+                Log(await _web.CaptureAsync(path) ? $"已保存看板截图：{Path.GetFileName(path)}" : "看板截图失败（需要 Edge / Chrome，且看板服务仍在运行）", "INFO");
+            }
+            catch (Exception ex) { _logger.LogDebug(ex, "看板截图失败"); }
+        });
     }
 
     private static bool Due(DateTime target, DateTime now, TimeSpan lateWindow)
@@ -284,7 +338,43 @@ public sealed class ExamEngine : BackgroundService
             _nextStart = next?.Start;
             _dismissedText = dismissed is null ? "" : $"「{dismissed.Subject}」已被手动终止，本场不会再次触发。";
         }
-        if (window is not null) Arm(window, now, exams);
+        if (window is not null) { Arm(window, now, exams); return; }
+        UpdateExamDay(now);
+        MaybeCheckUpdates(now);
+    }
+
+    /// <summary>考试日倒计时：非考试日在看板 / 设置页提示「距离期末考试还有 N 天」，每天首次空闲时在主界面弹一次横幅。</summary>
+    private void UpdateExamDay(DateTime now)
+    {
+        if (now - _lastExamDayCalc < TimeSpan.FromSeconds(30)) return;
+        _lastExamDayCalc = now;
+        var upcoming = Parsing.ExamDays(_store.Settings.ExamDayLabels).FirstOrDefault(x => x.Date >= now.Date);
+        string text = "";
+        if (upcoming.Name is not null)
+        {
+            var days = (int)(upcoming.Date - now.Date).TotalDays;
+            text = days == 0 ? $"今天是「{upcoming.Name}」" : $"距离「{upcoming.Name}」还有 {days} 天（{upcoming.Date:M月d日}）";
+            var limit = _store.Settings.ExamDayNoticeDays;
+            if (limit > 0 && days <= limit && _examDayNoticed != now.Date)
+            {
+                _examDayNoticed = now.Date;
+                _ = _notifications.ShowAsync(ExamNotificationProvider.ChannelNotice, "考试日倒计时", text, text, false)
+                    .ContinueWith(t => _logger.LogDebug(t.Exception, "考试日倒计时提示失败"), TaskContinuationOptions.OnlyOnFaulted);
+            }
+        }
+        lock (_gate) _examDayText = text;
+    }
+
+    private void MaybeCheckUpdates(DateTime now)
+    {
+        if (!_store.Settings.CheckUpdates || DateTime.Now - _lastUpdateCheck < TimeSpan.FromHours(6)) return;
+        _lastUpdateCheck = DateTime.Now;
+        _ = Task.Run(async () =>
+        {
+            var before = _updates.Last.Latest;
+            var result = await _updates.CheckAsync();
+            if (result.HasNew && result.Latest != before) Log($"{result.Message}：{result.Url}");
+        });
     }
 
     private void Watchdog(ExamSession session)
@@ -292,7 +382,7 @@ public sealed class ExamEngine : BackgroundService
         if (session.Phase == ExamPhase.Closed) return;
         if (!_web.IsRunning)
         {
-            Log("看板服务意外停止，正在自动重启");
+            Log("看板服务意外停止，正在自动重启", "WARN");
             _ = Task.Run(async () =>
             {
                 try { await _web.StartAsync(); }
@@ -303,7 +393,7 @@ public sealed class ExamEngine : BackgroundService
         if (session.Phase is ExamPhase.Armed or ExamPhase.Running && _web.ShouldReopen())
         {
             var n = _web.Reopen();
-            Log($"看板窗口已被关闭，已自动重新打开（第 {n}/3 次）");
+            Log($"看板窗口已被关闭或无响应，已自动重新打开（第 {n} 次尝试）", "WARN");
         }
     }
 
@@ -335,22 +425,18 @@ public sealed class ExamEngine : BackgroundService
             IsDemo = demo,
             SubjectOverride = subject ?? (string.IsNullOrWhiteSpace(s.DefaultSubject) ? null : s.DefaultSubject),
             SubjectConfirmed = confirmed,
-            BeforeOffsets = demo
-                ? [TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(6), TimeSpan.FromSeconds(2)]
-                : Parsing.Minutes(s.BeforeMinutes),
-            DuringOffsets = demo
-                ? [TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(20), TimeSpan.FromSeconds(8)]
-                : Parsing.Minutes(s.DuringMinutes),
-            PrebellOffset = demo ? (s.PrebellMinutes > 0 ? TimeSpan.FromSeconds(4) : TimeSpan.Zero) : TimeSpan.FromMinutes(s.PrebellMinutes),
-            LateEntryOffset = demo ? (s.LateEntryMinutes > 0 ? TimeSpan.FromSeconds(20) : TimeSpan.Zero) : TimeSpan.FromMinutes(s.LateEntryMinutes),
-            EarliestLeaveOffset = demo ? (s.EarliestLeaveMinutes > 0 ? TimeSpan.FromSeconds(35) : TimeSpan.Zero) : TimeSpan.FromMinutes(s.EarliestLeaveMinutes),
             Pacing = demo ? (pacing.Count > 0 ? [new PacingPoint(TimeSpan.FromSeconds(15), pacing[0].Text)] : []) : pacing
         };
+        ApplyOffsets(session);
         ExamSession? previous;
         lock (_gate) { previous = _session; _session = session; _muted = false; _dismissedText = ""; _revision++; }
         try { previous?.Cts.Cancel(); } catch { /* ignored */ }
         Log($"已启用考试模式：{session.Exam.Subject}，{exam.Start:HH:mm:ss} 开始（{exam.PlanName}）");
         if (handover is not null) Log(handover);
+        _audit.Write("系统", "装载考试", $"{session.Subject} {exam.Start:yyyy-MM-dd HH:mm}—{exam.End:HH:mm}{(demo ? "（演练）" : "")}");
+        _events.RaiseArmed(session);
+        _guards.Enter();
+        if (_guards.Describe() is { } guardText && guardText != "未启用系统联动") Log("系统联动：" + guardText);
         _ = Task.Run(async () =>
         {
             try
@@ -358,41 +444,63 @@ public sealed class ExamEngine : BackgroundService
                 await _web.StartAsync();
                 if (_store.Settings.AutoOpenBrowser && !_web.HasActiveClient) _web.OpenDashboard();
             }
-            catch (Exception ex) { _logger.LogError(ex, "考试网页启动失败"); Log("网页启动失败：" + ex.Message); }
+            catch (Exception ex) { _logger.LogError(ex, "考试网页启动失败"); Log("网页启动失败：" + ex.Message, "ERROR"); }
         });
+    }
+
+    /// <summary>按「全局设置 + 分科目覆盖」计算提醒时间点（演练使用压缩时间）。</summary>
+    private void ApplyOffsets(ExamSession session)
+    {
+        var s = _store.Settings;
+        var demo = session.IsDemo;
+        var o = Offsets.For(s, session.Subject);
+        session.BeforeOffsets = demo ? [TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(6), TimeSpan.FromSeconds(2)] : o.Before;
+        session.DuringOffsets = demo ? [TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(20), TimeSpan.FromSeconds(8)] : o.During;
+        session.PrebellOffset = demo ? (o.Prebell > TimeSpan.Zero ? TimeSpan.FromSeconds(4) : TimeSpan.Zero) : o.Prebell;
+        session.LateEntryOffset = demo ? (o.Late > TimeSpan.Zero ? TimeSpan.FromSeconds(20) : TimeSpan.Zero) : o.Late;
+        session.EarliestLeaveOffset = demo ? (o.Leave > TimeSpan.Zero ? TimeSpan.FromSeconds(35) : TimeSpan.Zero) : o.Leave;
+        session.NoticeLead = s.NoticeEnabled && s.NoticeText.Length > 0 ? (demo ? TimeSpan.FromSeconds(7) : TimeSpan.FromSeconds(s.NoticeLeadSeconds)) : TimeSpan.Zero;
     }
 
     private void Recheck(ExamSession old, DateTime now)
     {
+        if (old.Exam.Id.StartsWith("quick-", StringComparison.Ordinal)) return;
         Log($"距开考 {_store.Settings.RecheckMinutes} 分钟：重新读取课表并核对考试时间、科目");
         var exams = ScanSafely(now.Date);
         lock (_gate) _today = exams;
+        Reconcile(old, now, exams, quiet: false);
+    }
+
+    /// <summary>把装载中的考试与最新课表对齐：时间 / 科目变化则同步，换成别的考试则重新装载，被移除则退出。</summary>
+    private void Reconcile(ExamSession old, DateTime now, IReadOnlyList<ExamDefinition> exams, bool quiet)
+    {
         var same = exams.FirstOrDefault(x => x.Id == old.Exam.Id);
         if (same is not null)
         {
-            if (same.Start != old.Exam.Start || same.End != old.Exam.End || same.Subject != old.Exam.Subject)
+            if (same.Start != old.Exam.Start || same.End != old.Exam.End.AddMinutes(-old.ExtendedMinutes) || same.Subject != old.Exam.Subject)
             {
                 // 保留用户已做的延时，同步课表的最新时间。
                 old.Exam = same with { End = same.End.AddMinutes(old.ExtendedMinutes) };
+                ApplyOffsets(old);
                 Bump();
-                Log("自查发现课表有调整，已同步最新考试信息");
+                Log("课表有调整，已同步最新考试信息并重新计算提醒计划");
             }
-            else Log("自查完成：课表未变化");
+            else if (!quiet) Log("自查完成：课表未变化");
             return;
         }
         var replacement = exams.Where(x => !IsDone(x.Id) && now >= x.Start.AddMinutes(-_store.Settings.ArmMinutes) && now < x.End)
             .OrderBy(x => Math.Abs((x.Start - old.Exam.Start).TotalSeconds)).FirstOrDefault();
         if (replacement is not null)
         {
-            Log($"自查发现考试已换为 {replacement.Subject}，重新装载提醒计划");
+            Log($"课表已调整：考试换为 {replacement.Subject}（{replacement.Start:HH:mm}），重新装载提醒计划");
             Arm(replacement, now, exams);
         }
         else if (now < old.Exam.Start)
         {
-            Log("自查发现考试已从课表移除，退出本次考试模式");
-            EndSession(old, "课表已移除考试", "课表移除", dismiss: false, interrupt: true);
+            Log("课表已调整：考试已从课表移除或移到其他时段，退出本次考试模式");
+            EndSession(old, "课表已移除考试", "课表移除", dismiss: false, interrupt: true, actor: "系统");
         }
-        else Log("考试进行中课表条目被移除；为避免中断，保留当前考试直到结束");
+        else if (!quiet) Log("考试进行中课表条目被移除；为避免中断，保留当前考试直到结束");
     }
 
     // ───────────────────────── 提醒队列 ─────────────────────────
@@ -401,7 +509,7 @@ public sealed class ExamEngine : BackgroundService
     {
         if (!session.Fired.Add(key)) return;
         _queue.Writer.TryWrite(item);
-        Log(item.Kind switch
+        Log((item.Kind switch
         {
             WorkKind.Before => $"触发考前提醒：还剩 {Parsing.FormatOffset(item.Offset)}",
             WorkKind.Prebell => "触发预备铃，铃后发送预备提示",
@@ -409,7 +517,70 @@ public sealed class ExamEngine : BackgroundService
             WorkKind.During => $"触发考试中提醒：距离结束 {Parsing.FormatOffset(item.Offset)}",
             WorkKind.Notice => $"触发考场提示：{item.Mask}",
             _ => "触发结束铃，铃后发送结束提示"
-        });
+        }) + (item.Merged is { Count: > 0 } ? $"（合并了 {item.Merged.Count} 条相邻提醒）" : ""));
+    }
+
+    private WorkItem? ItemFor(ExamSession session, PlanEntry e)
+    {
+        var s = _store.Settings;
+        var id = session.Exam.Id;
+        return e.Kind switch
+        {
+            "before" => new WorkItem(id, WorkKind.Before, e.Offset),
+            "prebell" => new WorkItem(id, WorkKind.Prebell, e.Offset),
+            "notice" => new WorkItem(id, WorkKind.Notice, e.Offset, s.NoticeText, "考生须知", "notice"),
+            "start" => new WorkItem(id, WorkKind.Start, TimeSpan.Zero),
+            "during" => new WorkItem(id, WorkKind.During, e.Offset),
+            "pacing" => new WorkItem(id, WorkKind.Notice, e.Offset, e.Text, "答题节奏", "pacing"),
+            "late" => new WorkItem(id, WorkKind.Notice, e.Offset, s.LateEntryTemplate, "入场截止", "late"),
+            "leave" => new WorkItem(id, WorkKind.Notice, e.Offset, s.EarliestLeaveTemplate, "允许离场", "leave"),
+            "end" => new WorkItem(id, WorkKind.End, TimeSpan.Zero),
+            _ => null
+        };
+    }
+
+    /// <summary>触发一条计划提醒；开启「提醒合并」时，把紧随其后的几条非铃声提醒合成一次播报，避免连续打断。</summary>
+    private void FireEntry(ExamSession session, List<PlanEntry> plan, PlanEntry e)
+    {
+        if (session.Fired.Contains(e.Key)) return;
+        var item = ItemFor(session, e);
+        if (item is null) return;
+        var window = TimeSpan.FromSeconds(_store.Settings.MergeSeconds);
+        if (window > TimeSpan.Zero && e.Kind is "before" or "during" or "pacing" or "late" or "leave")
+        {
+            var merged = new List<WorkItem>();
+            foreach (var x in plan.Where(x => x.At > e.At && x.At <= e.At + window && x.At < session.Exam.End && !session.Fired.Contains(x.Key)
+                                              && x.Kind is "before" or "during" or "pacing" or "late" or "leave"))
+            {
+                if (ItemFor(session, x) is { } extra) { session.Fired.Add(x.Key); merged.Add(extra); }
+            }
+            if (merged.Count > 0) item = item with { Merged = merged };
+        }
+        FireOnce(session, e.Key, item);
+    }
+
+    private (string Channel, string Mask, string Template, string KindName, string Sub) Describe(WorkItem item, ExamSession session)
+    {
+        var s = _store.Settings;
+        var subject = session.Subject;
+        return item.Kind switch
+        {
+            WorkKind.Before => (ExamNotificationProvider.ChannelBefore, "考试准备", s.PrepareTemplate, "before", "before"),
+            WorkKind.Prebell => (ExamNotificationProvider.ChannelBefore, "预备铃", s.PrebellTemplate, "prebell", "prebell"),
+            WorkKind.Start => (ExamNotificationProvider.ChannelStart, $"{subject} · 开考", s.StartTemplate, "start", "start"),
+            WorkKind.During => (ExamNotificationProvider.ChannelDuring, "考试时间提醒", s.DuringTemplate, "during", "during"),
+            WorkKind.Notice => (ExamNotificationProvider.ChannelNotice, item.Mask ?? "考场提示", item.Template ?? "", "notice", item.Sub ?? "notice"),
+            _ => (ExamNotificationProvider.ChannelEnd, $"{subject} · 考试结束", s.EndTemplate, "end", "end")
+        };
+    }
+
+    private string ComposeText(WorkItem item, ExamSession session)
+    {
+        var d = Describe(item, session);
+        var text = Render(item.Raw ? item.Template ?? "" : ResolveTemplate(d.Sub, session, d.Template), session, item.Offset, item.Raw);
+        if (item.Merged is { Count: > 0 })
+            text = string.Join(" ", new[] { text }.Concat(item.Merged.Select(m => ComposeText(m, session))).Where(t => t.Length > 0));
+        return text;
     }
 
     private async Task ProcessQueueAsync(CancellationToken token)
@@ -423,40 +594,70 @@ public sealed class ExamEngine : BackgroundService
                 if (session is null || session.Exam.Id != item.ExamId || session.Cts.IsCancellationRequested) continue;
                 using var link = CancellationTokenSource.CreateLinkedTokenSource(token, session.Cts.Token);
                 var ct = link.Token;
-                var s = _store.Settings;
-                var subject = session.Subject;
 
+                var bellOk = true;
                 var bell = item.Kind switch { WorkKind.Prebell => (BellKind?)BellKind.Prebell, WorkKind.Start => BellKind.Start, WorkKind.End => BellKind.End, _ => null };
                 if (bell is { } kind)
                 {
                     if (!IsMuted)
                     {
-                        try { await _bells.PlayAsync(kind, ct); }
+                        try { await _bells.PlayAsync(kind, ct); session.BellOk++; }
                         catch (Exception ex) when (ex is not OperationCanceledException)
-                        { _logger.LogWarning(ex, "铃声播放失败，继续发送视觉提醒"); Log("铃声播放失败，已继续发送提示"); }
+                        {
+                            bellOk = false; session.BellFail++;
+                            _logger.LogWarning(ex, "铃声播放失败，继续发送视觉提醒");
+                            Fallback("铃声播放失败，已改用系统提示音并继续发送提示");
+                        }
                     }
                     ct.ThrowIfCancellationRequested();
                     lock (_gate) session = _session;
                     if (session is null || session.Exam.Id != item.ExamId) continue;
                 }
 
-                var (channel, mask, template, kindName) = item.Kind switch
-                {
-                    WorkKind.Before => (ExamNotificationProvider.ChannelBefore, "考试准备", s.PrepareTemplate, "before"),
-                    WorkKind.Prebell => (ExamNotificationProvider.ChannelBefore, "预备铃", s.PrebellTemplate, "prebell"),
-                    WorkKind.Start => (ExamNotificationProvider.ChannelStart, $"{subject} · 开考", s.StartTemplate, "start"),
-                    WorkKind.During => (ExamNotificationProvider.ChannelDuring, "考试时间提醒", s.DuringTemplate, "during"),
-                    WorkKind.Notice => (ExamNotificationProvider.ChannelNotice, item.Mask ?? "考场提示", item.Template ?? "", "notice"),
-                    _ => (ExamNotificationProvider.ChannelEnd, $"{subject} · 考试结束", s.EndTemplate, "end")
-                };
-                var text = Render(template, session, item.Offset);
+                var d = Describe(item, session);
+                var text = ComposeText(item, session);
                 if (text.Length == 0) continue;
-                Announce(kindName, mask, text);
-                await _notifications.ShowAsync(channel, mask, text, text, !IsMuted, ct);
+                // 防重复：同一内容在 3 秒内不重复提示（例如合并、延时与重复策略叠加）。
+                if (text == _lastShownText && Now() - _lastShownAt < TimeSpan.FromSeconds(3)) continue;
+                _lastShownText = text; _lastShownAt = Now();
+
+                var bannerOk = true;
+                Announce(d.KindName, d.Mask, text);
+                var speak = !IsMuted;
+                if (speak && _store.Settings.SpeechEnabled) session.SpeechCount++;
+                try { await _notifications.ShowAsync(d.Channel, d.Mask, text, text, speak, ct); session.BannerOk++; }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    bannerOk = false; session.BannerFail++;
+                    _logger.LogWarning(ex, "横幅 / 语音发送失败");
+                    Fallback("横幅或语音发送失败，已在看板显示大字提醒并播放系统提示音");
+                }
+                lock (_gate) session.Timeline.Add(new TimelineEntry { At = Now(), Kind = d.KindName, Text = d.Mask + "：" + text, BellOk = bellOk, BannerOk = bannerOk });
+
+                // 重复策略：结束提醒间隔 N 秒再播一遍（只重复一次，且仅在仍处于结束阶段时）。
+                if (item.Kind == WorkKind.End && _store.Settings.EndRepeatSeconds > 0 && !session.EndRepeated)
+                {
+                    session.EndRepeated = true;
+                    var delay = TimeSpan.FromSeconds(_store.Settings.EndRepeatSeconds);
+                    var captured = session;
+                    _ = Task.Delay(delay, captured.Cts.Token).ContinueWith(t =>
+                    {
+                        if (t.IsCanceled) return;
+                        lock (_gate) { if (!ReferenceEquals(_session, captured)) return; }
+                        _queue.Writer.TryWrite(new WorkItem(captured.Exam.Id, WorkKind.Notice, TimeSpan.Zero, _store.Settings.EndTemplate, "考试结束 · 再次提醒", "end"));
+                    }, TaskScheduler.Default);
+                }
             }
             catch (OperationCanceledException) { }
             catch (Exception ex) { _logger.LogError(ex, "考试提醒队列处理失败"); }
         }
+    }
+
+    /// <summary>提醒失败兜底：看板大字提示已同步显示，再补一声系统提示音，保证现场一定有感知。</summary>
+    private void Fallback(string reason)
+    {
+        Log(reason, "WARN");
+        if (_store.Settings.FallbackBeep && !IsMuted) SystemBeep.Play();
     }
 
     private void Announce(string kind, string title, string text)
@@ -472,13 +673,31 @@ public sealed class ExamEngine : BackgroundService
         }
     }
 
-    private string Render(string template, ExamSession session, TimeSpan offset)
+    /// <summary>分科目文案：数学.during=… 覆盖整条模板；「数学=…」提供 {hint}。</summary>
+    private string ResolveTemplate(string subKind, ExamSession session, string fallback)
     {
+        var list = Parsing.SubjectTemplates(_store.Settings.SubjectTemplates);
+        if (list.Count == 0) return fallback;
+        var match = list.LastOrDefault(x => x.Kind == subKind && string.Equals(x.Subject, session.Subject, StringComparison.OrdinalIgnoreCase));
+        return match?.Text ?? fallback;
+    }
+
+    private string Variant(string template)
+    {
+        if (!template.Contains("||") && !template.Contains('\n')) return template;
+        if (_store.Settings.RandomPool) return Parsing.PickVariant(template);
+        return template.Split(["||", "\r\n", "\n"], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault() ?? "";
+    }
+
+    private string Render(string template, ExamSession session, TimeSpan offset, bool raw = false)
+    {
+        if (raw) return template;
         var s = _store.Settings;
-        var now = _clock.GetCurrentLocalDateTime();
+        var now = Now();
         var minutes = Math.Max(0, (int)Math.Ceiling(offset.TotalMinutes));
         var elapsed = Math.Max(0, (int)(now - session.Exam.Start).TotalMinutes);
-        var text = template ?? "";
+        var hint = Parsing.SubjectTemplates(s.SubjectTemplates).LastOrDefault(x => x.Kind is null && string.Equals(x.Subject, session.Subject, StringComparison.OrdinalIgnoreCase))?.Text ?? "";
+        var text = Variant(template ?? "");
         var map = new (string Key, string Value)[]
         {
             ("{subject}", session.Subject),
@@ -492,10 +711,24 @@ public sealed class ExamEngine : BackgroundService
             ("{date}", session.Exam.Start.ToString("M月d日")),
             ("{weekday}", Parsing.WeekdayName(session.Exam.Start.DayOfWeek)),
             ("{elapsed}", elapsed.ToString()),
-            ("{extended}", session.ExtendedMinutes.ToString())
+            ("{extended}", session.ExtendedMinutes.ToString()),
+            ("{hint}", hint)
         };
         foreach (var (key, value) in map) text = text.Replace(key, value, StringComparison.OrdinalIgnoreCase);
-        return text;
+        return text.Trim();
+    }
+
+    /// <summary>设置页的模板预览：用示例数据渲染，不触发任何提醒。</summary>
+    public string PreviewTemplate(string template)
+    {
+        var s = _store.Settings;
+        var start = DateTime.Today.AddHours(9); var end = start.AddHours(2);
+        var sample = new ExamSession
+        {
+            Exam = new ExamDefinition { Id = "preview", Subject = string.IsNullOrWhiteSpace(s.DefaultSubject) ? "数学" : s.DefaultSubject, Start = start, End = end },
+            ArmedAt = start, CloseAt = end
+        };
+        return Render(template, sample, TimeSpan.FromMinutes(5));
     }
 
     // ───────────────────────── 操作 ─────────────────────────
@@ -503,7 +736,7 @@ public sealed class ExamEngine : BackgroundService
     public void StartDemo()
     {
         lock (_gate) { if (_session is not null) throw new InvalidOperationException("已有考试模式正在运行，请先停止。"); }
-        var now = _clock.GetCurrentLocalDateTime();
+        var now = Now();
         var exam = new ExamDefinition
         {
             Id = "demo-" + Guid.NewGuid().ToString("N"), Subject = string.IsNullOrWhiteSpace(_store.Settings.DefaultSubject) ? "数学" : _store.Settings.DefaultSubject,
@@ -520,7 +753,7 @@ public sealed class ExamEngine : BackgroundService
         if (durationMinutes is < 1 or > 600) throw new ArgumentException("时长应为 1—600 分钟");
         if (delayMinutes is < 0 or > 240) throw new ArgumentException("延后开始应为 0—240 分钟");
         lock (_gate) { if (_session is not null) throw new InvalidOperationException("已有考试模式正在运行，请先停止。"); }
-        var now = _clock.GetCurrentLocalDateTime();
+        var now = Now();
         var start = delayMinutes == 0 ? now.AddSeconds(15) : now.AddMinutes(delayMinutes);
         var exam = new ExamDefinition
         {
@@ -552,15 +785,17 @@ public sealed class ExamEngine : BackgroundService
             if (_session is null) return;
             _session.SubjectOverride = subject;
             _session.SubjectConfirmed = true;
+            if (!_session.IsDemo) ApplyOffsets(_session);   // 分科目提醒计划随科目切换
             _revision++;
         }
         _store.Settings.DefaultSubject = subject == "其他 / 自定义" ? "" : subject;
         _store.RequestSave();
         Log($"考试科目已确认为 {subject}");
+        _audit.Write("看板", "确认科目", subject);
     }
 
     /// <summary>手动终止：立即停止铃声与语音、撤回横幅、清空待发提醒；本场考试当天不再触发。</summary>
-    public void StopManually(string reason = "手动终止")
+    public void StopManually(string reason = "手动终止", string actor = "本机")
     {
         ExamSession? session;
         lock (_gate) session = _session;
@@ -569,15 +804,15 @@ public sealed class ExamEngine : BackgroundService
             StopAllSound();
             return;
         }
-        EndSession(session, reason, "手动终止", dismiss: true, interrupt: true);
+        EndSession(session, reason, "手动终止", dismiss: true, interrupt: true, actor);
     }
 
-    private void EndSession(ExamSession session, string reason, string result, bool dismiss, bool interrupt)
+    private void EndSession(ExamSession session, string reason, string result, bool dismiss, bool interrupt, string actor = "系统")
     {
         lock (_gate)
         {
             if (!ReferenceEquals(_session, session)) return;
-            _session = null; _muted = false; _revision++;
+            _session = null; _muted = false; _ticker = ""; _revision++;
         }
         try { session.Cts.Cancel(); } catch { /* ignored */ }
         if (interrupt)
@@ -593,21 +828,33 @@ public sealed class ExamEngine : BackgroundService
         }
         else MarkFinished(session.Exam.Id);
 
-        try
-        {
-            _journal.AddHistory(new HistoryRecord
-            {
-                Subject = session.Subject, Start = session.Exam.Start, End = session.Exam.End,
-                FinishedAt = _clock.GetCurrentLocalDateTime(), Result = result,
-                ExtendedMinutes = session.ExtendedMinutes, RemindersFired = session.Fired.Count
-            });
-        }
+        try { _journal.AddHistory(BuildRecord(session, result)); }
         catch (Exception ex) { _logger.LogDebug(ex, "写入考试历史失败"); }
 
         Log(dismiss && !session.IsDemo
             ? $"考试模式已停止：{reason}。声音已关闭，本场考试今天不会再次触发（可在设置页或看板点击「恢复」）"
             : $"考试模式已停止：{reason}");
+        if (result is "手动终止" or "提前结束") _audit.Write(actor, result, $"{session.Subject}：{reason}");
+        _events.RaiseStopped(session, result);
+        _guards.Leave();
         _ = Task.Run(_web.StopAsync);
+    }
+
+    private HistoryRecord BuildRecord(ExamSession session, string result)
+    {
+        var s = _store.Settings;
+        var now = Now();
+        var actualEnd = now < session.Exam.End ? now : session.Exam.End;
+        lock (_gate)
+            return new HistoryRecord
+            {
+                Id = session.Exam.Id, Subject = session.Subject, Start = session.Exam.Start, End = session.Exam.End,
+                FinishedAt = now, Result = result, ExtendedMinutes = session.ExtendedMinutes, RemindersFired = session.Fired.Count,
+                Title = s.ExamTitle, Room = s.ExamRoom, Invigilator = s.Invigilator,
+                ActualMinutes = Math.Max(0, Math.Round((actualEnd - session.Exam.Start).TotalMinutes, 1)),
+                BellOk = session.BellOk, BellFail = session.BellFail, BannerOk = session.BannerOk, BannerFail = session.BannerFail, SpeechCount = session.SpeechCount,
+                Incidents = session.Incidents.ToList(), Corrections = session.Corrections.ToList(), Timeline = session.Timeline.ToList()
+            };
     }
 
     /// <summary>立刻停止所有声音：铃声、横幅语音。</summary>
@@ -618,19 +865,43 @@ public sealed class ExamEngine : BackgroundService
     }
 
     /// <summary>撤销今天的「手动终止」标记，下一次扫描时若仍在窗口内会重新启用。</summary>
-    public void ResumeDismissed()
+    public void ResumeDismissed(string actor = "本机")
     {
         var n = _journal.ClearDismissed();
         _lastScan = DateTime.MinValue;
         lock (_gate) { _dismissedText = ""; _revision++; }
         Log($"已恢复被手动终止的考试（{n} 项），将在下一次扫描时重新启用");
+        _audit.Write(actor, "恢复被终止的考试", $"{n} 项");
     }
 
-    public void Extend(int minutes)
+    public void Extend(int minutes, string actor = "设置页", string? confirmCode = null, bool enforceConfirm = false)
     {
         if (minutes is < 1 or > 180) throw new ArgumentException("延时应为 1—180 分钟");
+        var s = _store.Settings;
+        var now = Now();
+        // 二次确认：超过阈值的延时需要监考确认码（固定码，或一次性确认码显示在教师机主界面上）。
+        if (enforceConfirm && minutes > s.ExtendConfirmMinutes)
+        {
+            if (s.ExtendConfirmCode.Length > 0)
+            {
+                if (confirmCode != s.ExtendConfirmCode) throw new ConfirmRequiredException($"延时超过 {s.ExtendConfirmMinutes} 分钟，请输入监考确认码");
+            }
+            else
+            {
+                string expected; DateTime until;
+                lock (_gate) { expected = _confirmCode; until = _confirmUntil; }
+                if (string.IsNullOrEmpty(confirmCode) || confirmCode != expected || now > until)
+                {
+                    var code = Random.Shared.Next(100000, 999999).ToString();
+                    lock (_gate) { _confirmCode = code; _confirmUntil = now.AddMinutes(2); }
+                    Log($"延时 {minutes} 分钟需要二次确认，确认码已显示在教师机上（2 分钟内有效）");
+                    _ = _notifications.ShowAsync(ExamNotificationProvider.ChannelNotice, "延时确认码", $"延时 {minutes} 分钟的确认码：{code}（2 分钟内有效）", "", false);
+                    throw new ConfirmRequiredException($"延时超过 {s.ExtendConfirmMinutes} 分钟需要二次确认：确认码已显示在教师机 ClassIsland 主界面与设置页，请输入后重试");
+                }
+                lock (_gate) _confirmCode = "";
+            }
+        }
         ExamSession session;
-        var now = _clock.GetCurrentLocalDateTime();
         lock (_gate)
         {
             session = _session ?? throw new InvalidOperationException("当前没有考试模式");
@@ -638,6 +909,7 @@ public sealed class ExamEngine : BackgroundService
             session.Exam = session.Exam with { End = session.Exam.End.AddMinutes(minutes) };
             session.CloseAt = session.CloseAt.AddMinutes(minutes);
             session.ExtendedMinutes += minutes;
+            session.LastCountdown = int.MaxValue;
             // 终止时间后移后，尚未到点的提醒需要重新生效。
             foreach (var offset in session.DuringOffsets)
                 if (session.Exam.End - offset > now) session.Fired.Remove($"during:{offset}");
@@ -645,12 +917,13 @@ public sealed class ExamEngine : BackgroundService
             _revision++;
         }
         Log($"考试延时 {minutes} 分钟，新的结束时间 {session.Exam.End:HH:mm:ss}");
-        _queue.Writer.TryWrite(new WorkItem(session.Exam.Id, WorkKind.Notice, TimeSpan.FromMinutes(minutes), _store.Settings.ExtensionTemplate, "考试延时"));
+        _audit.Write(actor, "考试延时", $"{session.Subject} +{minutes} 分钟，新的结束时间 {session.Exam.End:HH:mm:ss}");
+        _queue.Writer.TryWrite(new WorkItem(session.Exam.Id, WorkKind.Notice, TimeSpan.FromMinutes(minutes), _store.Settings.ExtensionTemplate, "考试延时", "extension"));
     }
 
-    public void EndNow()
+    public void EndNow(string actor = "本机")
     {
-        var now = _clock.GetCurrentLocalDateTime();
+        var now = Now();
         string subject;
         lock (_gate)
         {
@@ -663,13 +936,87 @@ public sealed class ExamEngine : BackgroundService
             _revision++;
         }
         Log($"{subject}考试被提前结束，将按正常流程播放结束铃");
+        _audit.Write(actor, "提前结束考试", subject);
     }
 
-    public void SetMuted(bool muted)
+    public void SetMuted(bool muted, string actor = "本机")
     {
         lock (_gate) { _muted = muted; _revision++; }
         if (muted) StopAllSound();
         Log(muted ? "已静音：铃声与语音关闭，横幅与看板提示保留" : "已取消静音");
+        _audit.Write(actor, muted ? "静音" : "取消静音");
+    }
+
+    // —— 考场记录：事件、滚动通知、试题更正 ——
+
+    public void AddIncident(string type, string note, string seat, string actor)
+    {
+        type = (type ?? "").Trim(); note = (note ?? "").Trim(); seat = (seat ?? "").Trim();
+        if (type.Length is 0 or > 20) throw new ArgumentException("事件类型应为 1—20 个字符");
+        if (note.Length > 120 || seat.Length > 20) throw new ArgumentException("说明或座位号过长");
+        lock (_gate)
+        {
+            var session = _session ?? throw new InvalidOperationException("当前没有考试模式");
+            session.Incidents.Add(new IncidentRecord { At = Now(), Type = type, Note = note, Seat = seat, Actor = actor });
+            _revision++;
+        }
+        Log($"考场记录：{type}{(seat.Length > 0 ? " · 座位 " + seat : "")}{(note.Length > 0 ? " · " + note : "")}");
+        _audit.Write(actor, "考场记录", $"{type} {seat} {note}".Trim());
+    }
+
+    /// <summary>设置 / 清除看板底部的滚动通知（空文本即清除）。</summary>
+    public void SetTicker(string text, string actor)
+    {
+        text = (text ?? "").Trim();
+        if (text.Length > 200) throw new ArgumentException("滚动通知不能超过 200 个字符");
+        lock (_gate)
+        {
+            if (_session is null && text.Length > 0) throw new InvalidOperationException("当前没有考试模式");
+            _ticker = text; _revision++;
+        }
+        Log(text.Length == 0 ? "已清除滚动通知" : "滚动通知：" + text);
+        _audit.Write(actor, text.Length == 0 ? "清除滚动通知" : "发布滚动通知", text);
+    }
+
+    /// <summary>考中发布试题更正 / 补充说明：大字覆盖层、横幅、记录发布时间。</summary>
+    public void PostCorrection(string text, string actor)
+    {
+        text = (text ?? "").Trim();
+        if (text.Length is 0 or > 200) throw new ArgumentException("更正内容应为 1—200 个字符");
+        ExamSession session;
+        lock (_gate)
+        {
+            session = _session ?? throw new InvalidOperationException("当前没有考试模式");
+            session.Corrections.Add(new CorrectionRecord { At = Now(), Text = text, Actor = actor });
+            _revision++;
+        }
+        Log("试题更正：" + text);
+        _audit.Write(actor, "发布试题更正", text);
+        Announce("correction", "试题更正", text);
+        _queue.Writer.TryWrite(new WorkItem(session.Exam.Id, WorkKind.Notice, TimeSpan.Zero, text, "试题更正", "correction", Raw: true));
+    }
+
+    // —— 调试：模拟某天 ——
+
+    public void StartSimulation(DateTime when)
+    {
+        lock (_gate) { if (_session is not null) throw new InvalidOperationException("已有考试模式正在运行，请先停止。"); }
+        _sim = when - _clock.GetCurrentLocalDateTime();
+        _previousNow = Now(); _lastScan = DateTime.MinValue;
+        lock (_finished) _finished.Clear();
+        Log($"进入「模拟某天」调试模式：引擎时间设为 {when:yyyy-MM-dd HH:mm:ss}，铃声与提醒会真实触发");
+        _audit.Write("本机", "开始模拟", when.ToString("yyyy-MM-dd HH:mm:ss"));
+        lock (_gate) _revision++;
+    }
+
+    public void StopSimulation()
+    {
+        lock (_gate) { if (_session is not null) throw new InvalidOperationException("请先停止当前考试模式，再退出模拟。"); }
+        _sim = TimeSpan.Zero; _previousNow = Now(); _lastScan = DateTime.MinValue;
+        lock (_finished) _finished.Clear();
+        Log("已退出「模拟某天」调试模式，恢复真实时间");
+        _audit.Write("本机", "结束模拟");
+        lock (_gate) _revision++;
     }
 
     public void NoteBlocked(string source)
@@ -691,23 +1038,67 @@ public sealed class ExamEngine : BackgroundService
     /// <summary>按当前设置生成提醒计划预览（优先使用当前/下一场真实考试，否则用示例）。</summary>
     public string PreviewPlan()
     {
-        var now = _clock.GetCurrentLocalDateTime();
-        ExamDefinition? exam;
-        lock (_gate) exam = _session?.Exam ?? _today.Where(x => x.End > now).OrderBy(x => x.Start).FirstOrDefault();
-        var sample = exam is null;
-        var start = exam?.Start ?? now.Date.AddHours(9);
-        var end = exam?.End ?? now.Date.AddHours(11);
-        var plan = PlanBuilder.FromSettings(_store.Settings, start, end);
-        var head = sample ? $"示例考试 {start:HH:mm}—{end:HH:mm}（今日课表中没有考试）" : $"{exam!.Subject} {start:HH:mm}—{end:HH:mm}";
+        var (exam, sample, plan) = CurrentPlan();
+        var head = sample ? $"示例考试 {exam.Start:HH:mm}—{exam.End:HH:mm}（今日课表中没有考试）" : $"{exam.Subject} {exam.Start:HH:mm}—{exam.End:HH:mm}";
         return head + Environment.NewLine + string.Join(Environment.NewLine, plan.Select(e => $"{e.At:HH:mm:ss}  {e.Label}"));
+    }
+
+    private (ExamDefinition Exam, bool Sample, List<PlanEntry> Plan) CurrentPlan()
+    {
+        var now = Now();
+        ExamDefinition? exam; ExamSession? session;
+        lock (_gate) { session = _session; exam = _session?.Exam ?? _today.Where(x => x.End > now).OrderBy(x => x.Start).FirstOrDefault(); }
+        var sample = exam is null;
+        exam ??= new ExamDefinition { Id = "sample", Subject = "示例", Start = now.Date.AddHours(9), End = now.Date.AddHours(11) };
+        var plan = session is not null ? PlanBuilder.FromSession(session) : PlanBuilder.FromSettings(_store.Settings, exam.Start, exam.End, sample ? null : exam.Subject);
+        return (exam, sample, plan);
+    }
+
+    /// <summary>看板「提醒预演」：整场考试的提醒时间线（不触发任何声音）。</summary>
+    public PlanDto PlanForDashboard()
+    {
+        var (exam, sample, plan) = CurrentPlan();
+        return new PlanDto
+        {
+            Title = sample ? "示例考试 · 提醒预演" : $"{exam.Subject} · 提醒预演",
+            StartIso = exam.Start.ToString("o"), EndIso = exam.End.ToString("o"),
+            Entries = plan.Select(e => new PlanEntryDto { AtIso = e.At.ToString("o"), Kind = e.Kind, Label = e.Label }).ToList()
+        };
+    }
+
+    /// <summary>某场历史考试的提醒回放（index 0 为最近一场）。</summary>
+    public PlanDto ReplayPlan(int index)
+    {
+        var all = _journal.All().Where(h => h.Timeline.Count > 0).ToList();
+        if (index < 0 || index >= all.Count) return new PlanDto { Title = "没有可回放的记录" };
+        var h = all[index];
+        return new PlanDto
+        {
+            Title = $"{h.Subject} · {h.Start:M月d日 HH:mm} · 提醒回放",
+            StartIso = h.Start.ToString("o"), EndIso = h.End.AddMinutes(h.ExtendedMinutes).ToString("o"),
+            Entries = h.Timeline.Select(t => new PlanEntryDto { AtIso = t.At.ToString("o"), Kind = t.Kind, Label = t.Text + (t.BellOk && t.BannerOk ? "" : "（送达异常）") }).ToList()
+        };
+    }
+
+    public HistoryRecord? ReportSource(int index)
+    {
+        if (index < 0)
+        {
+            ExamSession? live;
+            lock (_gate) live = _session;
+            if (live is not null) return BuildRecord(live, "进行中");
+            return _journal.Recent(1).FirstOrDefault();
+        }
+        return _journal.All().ElementAtOrDefault(index);
     }
 
     // ───────────────────────── 状态输出 ─────────────────────────
 
     public ExamStateDto GetState()
     {
-        var now = _clock.GetCurrentLocalDateTime();
+        var now = Now();
         var settings = _store.Settings;
+        var thresholds = Parsing.Thresholds(settings.SubjectThresholds);
         lock (_gate)
         {
             var dto = new ExamStateDto
@@ -718,7 +1109,7 @@ public sealed class ExamEngine : BackgroundService
                 NextExamText = _nextExamText,
                 NextStartIso = _nextStart?.ToString("o") ?? "",
                 Revision = _revision,
-                Events = _events.TakeLast(12).Reverse().ToArray(),
+                Events = _eventLog.Where(e => !e.Contains("[DEBUG]")).TakeLast(12).Reverse().ToArray(),
                 Version = typeof(ExamEngine).Assembly.GetName().Version?.ToString(3) ?? "",
                 Muted = _muted,
                 CanResume = _dismissedText.Length > 0,
@@ -727,7 +1118,15 @@ public sealed class ExamEngine : BackgroundService
                 Motto = settings.Motto, Rules = Parsing.Lines(settings.RulesText),
                 Theme = settings.Theme, FontScale = settings.FontScale,
                 WarnMinutes = settings.WarnMinutes, DangerMinutes = settings.DangerMinutes,
-                Announcement = _announcement
+                Announcement = _announcement,
+                Simulating = IsSimulating, Projector = settings.ProjectorMode, Touch = settings.TouchMode, AntiBurnIn = settings.AntiBurnIn,
+                ClockStyle = settings.ClockStyle, SchoolName = settings.SchoolName, SchoolMotto = settings.SchoolMotto,
+                HasLogo = SafeExists(settings.LogoPath), HasBackground = SafeExists(settings.BackgroundPath),
+                Modules = Parsing.Modules(settings.Modules) is { Length: > 0 } m ? m : Parsing.AllModules,
+                ColorNormal = settings.ColorNormal, ColorWarn = settings.ColorWarn, ColorDanger = settings.ColorDanger,
+                Ticker = _ticker, ExamDayText = _examDayText, ExtendConfirmMinutes = settings.ExtendConfirmMinutes,
+                PinLevels = new[] { Access.EffectivePin(settings, 1), Access.EffectivePin(settings, 2), Access.EffectivePin(settings, 3) }.Where(x => x.Length > 0).Distinct().Count(),
+                Replays = _journal.All().Where(h => h.Timeline.Count > 0).Take(8).Select(h => $"{h.Start:MM-dd HH:mm} {h.Subject}").ToArray()
             };
             var currentId = _session?.Exam.Id;
             dto.Today = _today.Select(x => new TodayExamDto
@@ -749,6 +1148,9 @@ public sealed class ExamEngine : BackgroundService
             dto.SubjectConfirmed = s.SubjectConfirmed; dto.StartIso = s.Exam.Start.ToString("o"); dto.EndIso = s.Exam.End.ToString("o");
             dto.CloseIso = s.CloseAt.ToString("o"); dto.Demo = s.IsDemo; dto.Subjects = _scanner.GetSubjects(s.Exam.Subject);
             dto.ExtendedMinutes = s.ExtendedMinutes; dto.EndedEarly = s.EndedEarly; dto.FiredCount = s.Fired.Count;
+            if (thresholds.TryGetValue(s.Subject, out var t)) { dto.WarnMinutes = t.Warn; dto.DangerMinutes = t.Danger; }
+            dto.Corrections = s.Corrections.TakeLast(5).Select(c => $"{c.At:HH:mm} {c.Text}").ToArray();
+            dto.Incidents = s.Incidents.TakeLast(6).Reverse().Select(i => new IncidentDto { TimeText = i.At.ToString("HH:mm"), Type = i.Type, Seat = i.Seat, Note = i.Note }).ToArray();
             dto.PhaseText = s.Phase switch { ExamPhase.Armed => "距离考试开始", ExamPhase.Running => "距离考试结束", ExamPhase.Cooldown => "考试已结束", _ => "考试模式已关闭" };
             var (from, to) = s.Phase switch
             {
@@ -777,17 +1179,38 @@ public sealed class ExamEngine : BackgroundService
         }
     }
 
+    private static bool SafeExists(string path)
+    {
+        try { return !string.IsNullOrWhiteSpace(path) && File.Exists(path); } catch { return false; }
+    }
+
     private void Bump() { lock (_gate) _revision++; }
 
-    private void Log(string text)
+    private void Log(string text, string level = "INFO")
     {
-        lock (_gate) { _events.Add($"{DateTime.Now:HH:mm:ss}  {text}"); if (_events.Count > 80) _events.RemoveAt(0); _revision++; }
-        _journal.Write(text);
-        _logger.LogInformation("{ExamEvent}", text);
+        lock (_gate) { _eventLog.Add($"{DateTime.Now:HH:mm:ss}  {text}"); if (_eventLog.Count > 80) _eventLog.RemoveAt(0); _revision++; }
+        _journal.Write(text, level);
+        if (level == "INFO") _logger.LogInformation("{ExamEvent}", text);
+        else _logger.LogWarning("{ExamEvent}", text);
     }
 
     private enum WorkKind { Before, Prebell, Start, During, Notice, End }
-    private sealed record WorkItem(string ExamId, WorkKind Kind, TimeSpan Offset, string? Template = null, string? Mask = null);
+    private sealed record WorkItem(string ExamId, WorkKind Kind, TimeSpan Offset, string? Template = null, string? Mask = null, string? Sub = null, List<WorkItem>? Merged = null, bool Raw = false);
+}
+
+public sealed class PlanEntryDto
+{
+    public string AtIso { get; set; } = "";
+    public string Kind { get; set; } = "";
+    public string Label { get; set; } = "";
+}
+
+public sealed class PlanDto
+{
+    public string Title { get; set; } = "";
+    public string StartIso { get; set; } = "";
+    public string EndIso { get; set; } = "";
+    public List<PlanEntryDto> Entries { get; set; } = [];
 }
 
 internal static class HostClockInfo

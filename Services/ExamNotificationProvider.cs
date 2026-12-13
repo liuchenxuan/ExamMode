@@ -41,12 +41,14 @@ public sealed class ExamNotificationProvider(SettingsStore store, ILogger<ExamNo
         if (token.IsCancellationRequested) return;
         var seconds = Math.Max(3, store.Settings.BannerSeconds);
         var speakNow = speak && store.Settings.SpeechEnabled && !string.IsNullOrWhiteSpace(speech);
+        // 选择独立语音（SAPI）时，横幅不再让 ClassIsland 朗读，由 SpeechControl 按独立的声线 / 语速 / 音量朗读。
+        var hostSpeech = speakNow && SpeechControl.HostSpeechForBanners;
         var request = new NotificationRequest
         {
             MaskContent = NotificationContent.CreateTwoIconsMask(mask, factory: x =>
             {
                 x.Duration = TimeSpan.FromSeconds(Math.Min(5, seconds));
-                x.IsSpeechEnabled = speakNow;
+                x.IsSpeechEnabled = hostSpeech;
                 x.SpeechContent = speech;
             }),
             OverlayContent = NotificationContent.CreateSimpleTextContent(body, x =>
@@ -66,6 +68,8 @@ public sealed class ExamNotificationProvider(SettingsStore store, ILogger<ExamNo
                 using var bypass = ExamDndBypass.Enter();
                 Channel(channel).ShowNotification(request);
             });
+            if (speakNow && !hostSpeech && !token.IsCancellationRequested && !SpeechControl.Speak(speech))
+                throw new InvalidOperationException("独立语音引擎不可用");
         }
         catch (Exception ex)
         {
@@ -94,15 +98,6 @@ public sealed class ExamNotificationProvider(SettingsStore store, ILogger<ExamNo
             }
             SpeechControl.Clear();
         });
-    }
-}
-
-internal static class SpeechControl
-{
-    public static void Clear()
-    {
-        try { (IAppHost.Host?.Services.GetService(typeof(ISpeechService)) as ISpeechService)?.ClearSpeechQueue(); }
-        catch { /* speech service optional */ }
     }
 }
 

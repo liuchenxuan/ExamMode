@@ -62,9 +62,18 @@ public sealed class ExamDndConsumer(ExamEngine engine, SettingsStore store, ILog
 
     public Task StartAsync(CancellationToken cancellationToken)
     {
-        _host = IAppHost.GetService<INotificationHostService>();
-        _host.RegisterNotificationConsumer(this, int.MinValue);
-        logger.LogInformation("考试免打扰消费者已注册");
+        try
+        {
+            _host = IAppHost.GetService<INotificationHostService>();
+            _host.RegisterNotificationConsumer(this, int.MinValue);
+            logger.LogInformation("考试免打扰消费者已注册；宿主兼容性：{Compat}", HostCompat.Detect().Summary);
+        }
+        catch (Exception ex)
+        {
+            // 宿主 API 变更时降级：考试提醒与看板照常工作，只是不再屏蔽其他提醒。
+            _host = null;
+            logger.LogError(ex, "注册考试免打扰消费者失败，已降级为不屏蔽其他提醒");
+        }
         return Task.CompletedTask;
     }
 

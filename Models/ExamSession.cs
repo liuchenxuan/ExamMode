@@ -26,19 +26,65 @@ public sealed class ExamSession
     public bool TwoMinuteChecked { get; set; }
     public ExamPhase Phase { get; set; } = ExamPhase.Armed;
     public HashSet<string> Fired { get; } = new(StringComparer.Ordinal);
-    public List<TimeSpan> BeforeOffsets { get; init; } = [];
-    public List<TimeSpan> DuringOffsets { get; init; } = [];
-    public TimeSpan PrebellOffset { get; init; }
-    public TimeSpan LateEntryOffset { get; init; }
-    public TimeSpan EarliestLeaveOffset { get; init; }
+    public List<TimeSpan> BeforeOffsets { get; set; } = [];
+    public List<TimeSpan> DuringOffsets { get; set; } = [];
+    public TimeSpan PrebellOffset { get; set; }
+    public TimeSpan LateEntryOffset { get; set; }
+    public TimeSpan EarliestLeaveOffset { get; set; }
     public List<PacingPoint> Pacing { get; init; } = [];
     public int ExtendedMinutes { get; set; }
     public bool EndedEarly { get; set; }
+    public TimeSpan NoticeLead { get; set; }
+    public string NoticeText { get; set; } = "";
+    public int LastCountdown { get; set; } = int.MaxValue;
+    public bool EndRepeated { get; set; }
+    public bool Archived { get; set; }
+
+    // —— v1.2：考场记录与送达统计 ——
+    public List<TimelineEntry> Timeline { get; } = [];
+    public List<IncidentRecord> Incidents { get; } = [];
+    public List<CorrectionRecord> Corrections { get; } = [];
+    public int BellOk, BellFail, BannerOk, BannerFail, SpeechCount;
 
     /// <summary>会话级取消令牌：手动终止时立刻取消，铃声、待发提醒、横幅都会随之中止。</summary>
     public CancellationTokenSource Cts { get; } = new();
 
     public string Subject => string.IsNullOrWhiteSpace(SubjectOverride) ? Exam.Subject : SubjectOverride!;
+}
+
+/// <summary>一场考试里每条提醒的实际触发记录，用于回放与送达率统计。</summary>
+public sealed class TimelineEntry
+{
+    public DateTime At { get; set; }
+    public string Kind { get; set; } = "";
+    public string Text { get; set; } = "";
+    public bool BellOk { get; set; } = true;
+    public bool BannerOk { get; set; } = true;
+}
+
+public sealed class IncidentRecord
+{
+    public DateTime At { get; set; }
+    /// <summary>迟到 / 上厕所 / 换答题卡 / 违纪 / 其他</summary>
+    public string Type { get; set; } = "";
+    public string Seat { get; set; } = "";
+    public string Note { get; set; } = "";
+    public string Actor { get; set; } = "";
+}
+
+public sealed class CorrectionRecord
+{
+    public DateTime At { get; set; }
+    public string Text { get; set; } = "";
+    public string Actor { get; set; } = "";
+}
+
+public sealed class IncidentDto
+{
+    public string TimeText { get; set; } = "";
+    public string Type { get; set; } = "";
+    public string Seat { get; set; } = "";
+    public string Note { get; set; } = "";
 }
 
 public sealed class MarkerDto
@@ -114,4 +160,29 @@ public sealed class ExamStateDto
     public MarkerDto[] Markers { get; set; } = [];
     public TodayExamDto[] Today { get; set; } = [];
     public AnnouncementDto? Announcement { get; set; }
+
+    // —— v1.2 ——
+    public bool Simulating { get; set; }
+    public bool Projector { get; set; }
+    public bool Touch { get; set; }
+    public bool AntiBurnIn { get; set; } = true;
+    public string ClockStyle { get; set; } = "digital";
+    public string SchoolName { get; set; } = "";
+    public string SchoolMotto { get; set; } = "";
+    public bool HasLogo { get; set; }
+    public bool HasBackground { get; set; }
+    public string[] Modules { get; set; } = [];
+    public string ColorNormal { get; set; } = "";
+    public string ColorWarn { get; set; } = "";
+    public string ColorDanger { get; set; } = "";
+    public string Ticker { get; set; } = "";
+    public string[] Corrections { get; set; } = [];
+    public IncidentDto[] Incidents { get; set; } = [];
+    public string ExamDayText { get; set; } = "";
+    public string RemoteUrl { get; set; } = "";
+    public bool Https { get; set; }
+    public int PinLevels { get; set; }
+    public int ExtendConfirmMinutes { get; set; } = 15;
+    public string ConfirmHint { get; set; } = "";
+    public string[] Replays { get; set; } = [];
 }

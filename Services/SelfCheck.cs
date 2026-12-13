@@ -7,7 +7,7 @@ namespace ExamMode.Services;
 public sealed record CheckItem(bool Ok, string Text);
 
 /// <summary>环境自检：在考试前一键确认课表、关键词、铃声、端口、浏览器、时间源是否正常。</summary>
-public sealed class SelfCheck(ExamScanner scanner, SettingsStore store, ExamWebServer web, BellService bells, IExactTimeService clock)
+public sealed class SelfCheck(ExamScanner scanner, SettingsStore store, ExamWebServer web, BellService bells, IExactTimeService clock, AuditLog audit, UpdateChecker updates)
 {
     public IReadOnlyList<CheckItem> Run()
     {
@@ -74,6 +74,23 @@ public sealed class SelfCheck(ExamScanner scanner, SettingsStore store, ExamWebS
             Add(true, "配置目录可写：" + store.ConfigFolder);
         }
         catch (Exception ex) { Add(false, "配置目录不可写：" + ex.Message); }
+
+        // —— v1.2 ——
+        var host = HostCompat.Detect();
+        Add(host.HasCompletedToken && host.HasSourceGuid && host.HasSpeech, $"宿主 ClassIsland {host.Version}：{host.Summary}");
+        var voices = s.SpeechEngine == "sapi" ? SpeechControl.ListVoices() : [];
+        if (s.SpeechEngine == "sapi") Add(voices.Length > 0, voices.Length > 0 ? $"独立语音（SAPI）可用，共 {voices.Length} 个声线" : "独立语音（SAPI）不可用，将回退到系统提示音与大字提醒");
+        var levels = new[] { Access.EffectivePin(s, 1), Access.EffectivePin(s, 2), Access.EffectivePin(s, 3) };
+        if (levels.Any(x => x.Length > 0)) Add(true, $"权限：监考员 {(levels[0].Length > 0 ? "已设" : "无")} · 教务 {(s.AcademicPin.Length > 0 ? "已设" : "沿用上级")} · 管理员 {(s.AdminPin.Length > 0 ? "已设" : "沿用上级")}");
+        if (s.RemoteEnabled) Add(s.RemotePin.Length >= 4 && s.AllowLan, s.RemotePin.Length >= 4 ? (s.AllowLan ? "手机遥控已启用（需要遥控 PIN，连续输错会锁定 60 秒）" : "手机遥控已启用，但未开启局域网访问，手机无法连接") : "手机遥控的 PIN 过短（至少 4 位），遥控不会启用");
+        if (s.UseHttps) Add(true, "看板使用 HTTPS 自签名证书：本机窗口自动信任，局域网设备首次访问需要手动信任");
+        if (s.GuardExit || s.SuppressToasts || s.DuckOtherAudio) Add(OperatingSystem.IsWindows(), OperatingSystem.IsWindows() ? "系统联动已启用（仅考试期间生效，结束后自动还原）" : "系统联动仅支持 Windows");
+        var audit1 = audit.Verify();
+        Add(audit1.Ok, audit1.Message);
+        var crashes = CrashReporter.Pending(store.ConfigFolder);
+        if (crashes > 0) Add(false, $"发现 {crashes} 份崩溃报告，建议导出诊断包反馈");
+        if (updates.Last.Checked) Add(!updates.Last.HasNew, updates.Last.Message);
+        if (Parsing.ExamDays(s.ExamDayLabels).Count > 0) Add(true, "考试日倒计时已配置");
 
         _ = bells;
         return items;
