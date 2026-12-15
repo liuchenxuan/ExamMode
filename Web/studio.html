@@ -4,50 +4,172 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>考试模式 · 可视化工作室</title>
 <style>
-:root{--bg:#0b1612;--panel:#12231d;--panel2:#0e1c17;--ink:#eef3ea;--muted:#9fb0a8;--dim:#6f8379;--accent:#7be0b2;--warn:#ffc857;--danger:#ff8b72;--line:rgba(235,255,240,.14)}
-[data-t=light]{--bg:#f3f2ec;--panel:#fff;--panel2:#faf9f4;--ink:#17201c;--muted:#52615a;--dim:#7a8982;--accent:#1f7a46;--warn:#a96a00;--danger:#c93a21;--line:rgba(0,0,0,.14)}
-*{box-sizing:border-box}html,body{margin:0;height:100%}body{background:var(--bg);color:var(--ink);font:14px/1.6 "Segoe UI","Microsoft YaHei UI",sans-serif;display:grid;grid-template-columns:13.5rem 1fr;grid-template-rows:auto 1fr}
+/* ============ 设计令牌 ============ */
+:root{
+ --bg:#080d0b;--bg2:#0c1310;--panel:#111a16;--panel2:#0d1512;--elev:#17231e;
+ --ink:#ecf3ef;--muted:#9db1a8;--dim:#6d857a;
+ --accent:#34d399;--accent2:#2dd4bf;--on-accent:#04201a;
+ --warn:#fbbf24;--danger:#fb7185;--info:#7dd3fc;
+ --odd:#f5a524;--even:#5eb5ff;
+ --line:rgba(190,230,210,.11);--line2:rgba(190,230,210,.06);
+ --shadow:0 1px 0 rgba(255,255,255,.035) inset,0 18px 40px -28px rgba(0,0,0,.9);
+ --r:16px;--rs:10px;
+}
+[data-t=light]{
+ --bg:#f4f6f4;--bg2:#eef1ee;--panel:#ffffff;--panel2:#f7f9f7;--elev:#ffffff;
+ --ink:#0f1c16;--muted:#51645b;--dim:#7d8f86;
+ --accent:#059669;--accent2:#0d9488;--on-accent:#ffffff;
+ --warn:#b45309;--danger:#be123c;--info:#0369a1;
+ --odd:#c2700a;--even:#1d6fd1;
+ --line:rgba(15,40,28,.13);--line2:rgba(15,40,28,.06);
+ --shadow:0 1px 2px rgba(15,40,28,.05),0 14px 32px -24px rgba(15,40,28,.35);
+}
+*{box-sizing:border-box}html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:14px/1.6 "Inter","Segoe UI Variable Text","Segoe UI","Microsoft YaHei UI",system-ui,sans-serif;display:grid;grid-template-columns:15.5rem minmax(0,1fr);overflow:hidden;-webkit-font-smoothing:antialiased;
+ background-image:radial-gradient(60rem 30rem at 85% -10%,color-mix(in srgb,var(--accent) 10%,transparent),transparent 60%),radial-gradient(40rem 26rem at -10% 110%,color-mix(in srgb,var(--even) 7%,transparent),transparent 60%);background-attachment:fixed}
 button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer}
-header{grid-column:1/3;display:flex;align-items:center;gap:1rem;padding:.6rem 1.2rem;border-bottom:1px solid var(--line);background:var(--panel2)}
-header h1{font-size:1.05rem;margin:0;letter-spacing:.04em}header .sp{flex:1}header small{color:var(--muted)}
-nav{border-right:1px solid var(--line);padding:.8rem .6rem;display:grid;align-content:start;gap:.25rem;background:var(--panel2);overflow:auto}
-nav button{text-align:left;border:0;background:transparent;border-radius:.6rem;padding:.55rem .8rem;color:var(--muted)}nav button.on{background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--ink);font-weight:600}nav button:hover{background:color-mix(in srgb,var(--accent) 8%,transparent)}
-main{overflow:auto;padding:1.1rem 1.4rem 4rem}
-h2{font-size:1.25rem;margin:.2rem 0 .8rem}h3{font-size:.95rem;margin:1.2rem 0 .5rem;color:var(--muted);letter-spacing:.08em}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:1rem;padding:1rem 1.2rem;margin-bottom:1rem}
-.row{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;margin:.4rem 0}.row>label{min-width:9.5rem;color:var(--muted)}
-.row input[type=text],.row input[type=number],.row input[type=date],.row input[type=time],.row select,.row textarea,.in{background:transparent;border:1px solid var(--line);border-radius:.5rem;padding:.4rem .6rem;min-width:7rem}
-.row textarea{width:min(32rem,100%);min-height:4.5rem}.row .grow{flex:1}
-.btn{border:1px solid var(--line);background:transparent;border-radius:.55rem;padding:.4rem .9rem}.btn:hover{border-color:var(--accent)}.btn.pri{background:var(--accent);color:#06150d;border-color:var(--accent);font-weight:700}.btn.dng{color:var(--danger);border-color:var(--danger)}.btn.sm{padding:.15rem .55rem;font-size:.8rem}
-.chip{display:inline-flex;gap:.3rem;align-items:center;border:1px solid var(--line);border-radius:999px;padding:.1rem .7rem;font-size:.8rem;margin:.15rem;background:transparent}.chip.on{border-color:var(--accent);color:var(--accent)}
-.ok{color:var(--accent)}.warn{color:var(--warn)}.bad,.fail{color:var(--danger)}.mut{color:var(--muted)}
-table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid var(--line);padding:.35rem .5rem;text-align:left;vertical-align:top;font-size:.85rem}th{color:var(--muted);font-weight:600}
-.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(24rem,1fr));gap:1rem}
-.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(9rem,1fr));gap:.6rem}.kpi{border:1px solid var(--line);border-radius:.8rem;padding:.6rem .9rem;background:var(--panel2)}.kpi b{display:block;font-size:1.5rem;font-weight:500}.kpi span{font-size:.72rem;color:var(--muted)}
-/* 周计划 */
-#pl{display:grid;grid-template-columns:1fr 20rem;gap:1rem;align-items:start}
-.cal{position:relative;display:grid;grid-template-columns:3.2rem repeat(7,1fr);border:1px solid var(--line);border-radius:.8rem;overflow:hidden;background:var(--panel2);user-select:none}
-.cal .hd{padding:.35rem .4rem;border-bottom:1px solid var(--line);border-left:1px solid var(--line);font-size:.8rem;text-align:center}.cal .hd.today{color:var(--accent);font-weight:700}.cal .hd small{display:block;font-size:.65rem;color:var(--dim)}
-.cal .tm{font-size:.62rem;color:var(--dim);text-align:right;padding-right:.3rem;position:relative}.cal .col{position:relative;border-left:1px solid var(--line);background-image:linear-gradient(var(--line) 1px,transparent 1px);background-size:100% var(--hh)}
-.slot{position:absolute;left:3px;right:3px;border-radius:.5rem;padding:.15rem .4rem;font-size:.75rem;overflow:hidden;cursor:grab;border:1px solid transparent;color:#06150d;line-height:1.3}
-.slot b{display:block;font-size:.82rem}.slot.off{opacity:.45;border:1px dashed var(--ink)}.slot.nowk{opacity:.4}.slot.skip{text-decoration:line-through;opacity:.4}.slot.sel{outline:2px solid var(--ink);z-index:3}.slot.bad{box-shadow:0 0 0 2px var(--danger)}
-.slot .rz{position:absolute;left:0;right:0;bottom:0;height:7px;cursor:ns-resize;background:rgba(0,0,0,.18)}
-.slot.forced:after{content:"★";position:absolute;right:4px;top:1px}
-.issue{display:flex;gap:.5rem;align-items:center;border:1px solid var(--line);border-radius:.6rem;padding:.3rem .6rem;margin:.25rem 0;font-size:.8rem}.issue.error{border-color:var(--danger)}.issue.warn{border-color:var(--warn)}.issue span{flex:1}
-.tl{position:relative;height:2.2rem;border:1px solid var(--line);border-radius:.5rem;background:var(--panel2);margin:.4rem 0}.tl i{position:absolute;top:3px;bottom:3px;border-radius:.3rem;font-style:normal;font-size:.7rem;padding:0 .3rem;overflow:hidden;color:#06150d}
-#pv{border:1px solid var(--line);border-radius:.8rem;overflow:hidden;position:relative;background:#000}#pv iframe{border:0;width:1600px;height:900px;transform-origin:0 0;position:absolute;left:0;top:0}
-.bars{display:grid;gap:.3rem}.bars div{display:grid;grid-template-columns:7rem 1fr 4rem;gap:.5rem;align-items:center;font-size:.8rem}.bars i{display:block;height:.8rem;border-radius:.3rem;background:var(--accent)}
-.toast{position:fixed;right:1rem;bottom:1rem;background:var(--panel);border:1px solid var(--accent);border-radius:.7rem;padding:.5rem 1rem;z-index:99}
-dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:1rem;padding:1.2rem;max-width:min(60rem,94vw);width:60rem}dialog::backdrop{background:rgba(0,0,0,.6)}
-.srch{position:sticky;top:-1.1rem;background:var(--bg);padding:.4rem 0;z-index:5}
+::selection{background:color-mix(in srgb,var(--accent) 35%,transparent)}
+::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--ink) 16%,transparent);border-radius:99px;border:2px solid transparent;background-clip:padding-box}::-webkit-scrollbar-thumb:hover{background:color-mix(in srgb,var(--ink) 28%,transparent);background-clip:padding-box;border:2px solid transparent}
+/* ============ 框架：侧栏 + 顶栏 + 内容 ============ */
+.side{display:flex;flex-direction:column;height:100vh;padding:1.1rem .8rem;border-right:1px solid var(--line);background:color-mix(in srgb,var(--bg2) 82%,transparent);backdrop-filter:blur(14px)}
+.brand{display:flex;gap:.7rem;align-items:center;padding:.2rem .5rem 1rem}
+.brand .logo{width:2.4rem;height:2.4rem;border-radius:.8rem;display:grid;place-items:center;background:linear-gradient(135deg,var(--accent),var(--accent2));color:var(--on-accent);box-shadow:0 8px 20px -8px var(--accent)}
+.brand b{display:block;font-size:1rem;letter-spacing:.02em;line-height:1.2}.brand small{color:var(--muted);font-size:.72rem}
+nav{display:flex;flex-direction:column;gap:.15rem;overflow:auto;flex:1;padding-right:.1rem}
+nav .ng{font-size:.66rem;letter-spacing:.14em;color:var(--dim);padding:.9rem .7rem .3rem;text-transform:uppercase}
+nav button{display:flex;align-items:center;gap:.65rem;text-align:left;border:0;background:transparent;border-radius:.75rem;padding:.5rem .7rem;color:var(--muted);transition:background .15s,color .15s;position:relative}
+nav button .ni{width:1.6rem;height:1.6rem;border-radius:.5rem;display:grid;place-items:center;background:color-mix(in srgb,var(--ink) 6%,transparent);font-size:.9rem}
+nav button:hover{background:color-mix(in srgb,var(--ink) 6%,transparent);color:var(--ink)}
+nav button.on{background:color-mix(in srgb,var(--accent) 15%,transparent);color:var(--ink);font-weight:600}
+nav button.on .ni{background:var(--accent);color:var(--on-accent)}
+nav button.on:before{content:"";position:absolute;left:-.8rem;top:20%;bottom:20%;width:3px;border-radius:0 3px 3px 0;background:var(--accent)}
+.sidefoot{font-size:.72rem;color:var(--dim);padding:.8rem .6rem 0;border-top:1px solid var(--line);display:flex;align-items:center;gap:.5rem}
+.sidefoot i{width:.5rem;height:.5rem;border-radius:50%;background:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 25%,transparent)}
+.shell{display:flex;flex-direction:column;height:100vh;min-width:0}
+.top{display:flex;align-items:center;gap:.7rem;padding:.65rem 1.5rem;border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--bg) 70%,transparent);backdrop-filter:blur(14px);z-index:20}
+.top .crumb{font-size:.85rem;color:var(--muted)}.top .crumb b{color:var(--ink);font-weight:650}.top .sp{flex:1}
+#dirty:not(:empty){font-size:.76rem;color:var(--warn);background:color-mix(in srgb,var(--warn) 14%,transparent);border:1px solid color-mix(in srgb,var(--warn) 35%,transparent);padding:.15rem .7rem;border-radius:99px}
+#dirty:empty{display:none}
+main{overflow:auto;padding:1.4rem 1.6rem 5rem;flex:1;scroll-behavior:smooth}
+main>*{max-width:1560px;margin-left:auto;margin-right:auto}
+/* ============ 排版 ============ */
+h2{font-size:1.55rem;margin:.1rem 0 .3rem;letter-spacing:-.015em;font-weight:720}
+h2+p.mut{margin:0 0 1.1rem;max-width:62rem}
+h3{font-size:.8rem;margin:1.3rem 0 .5rem;color:var(--muted);letter-spacing:.1em;font-weight:650}
+.card>h3:first-child{font-size:.98rem;color:var(--ink);letter-spacing:0;margin:0 0 .7rem;font-weight:680}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:1.05rem 1.25rem;margin-bottom:1rem;box-shadow:var(--shadow)}
+.card .card{background:var(--panel2);box-shadow:none}
+.mut{color:var(--muted)}.ok{color:var(--accent)}.warn{color:var(--warn)}.bad,.fail{color:var(--danger)}
+small.mut,.row small{font-size:.76rem}
+/* ============ 表单与按钮 ============ */
+.row{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;margin:.5rem 0}.row>label{flex:0 0 10rem;color:var(--muted);font-size:.86rem}.row .grow{flex:1}
+.row input[type=text],.row input[type=number],.row input[type=date],.row input[type=time],.row select,.row textarea,.in,input[type=date].in,select.in{background:var(--panel2);border:1px solid var(--line);border-radius:var(--rs);padding:.42rem .7rem;min-width:7rem;transition:border-color .15s,box-shadow .15s}
+.in:focus,.row input:focus,.row select:focus,.row textarea:focus,select:focus{outline:0;border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 22%,transparent)}
+.row textarea{width:min(34rem,100%);min-height:4.8rem;resize:vertical}
+select option{background:var(--panel);color:var(--ink)}
+input[type=range]{accent-color:var(--accent);height:1.2rem}input[type=color]{width:2.4rem;height:1.9rem;border:1px solid var(--line);border-radius:.5rem;background:transparent;padding:2px}
+input[type=checkbox]{appearance:none;-webkit-appearance:none;width:2.35rem;height:1.35rem;border-radius:99px;background:color-mix(in srgb,var(--ink) 18%,transparent);position:relative;cursor:pointer;transition:background .18s;flex:none;vertical-align:middle;margin:0}
+input[type=checkbox]:after{content:"";position:absolute;left:3px;top:3px;width:calc(1.35rem - 6px);height:calc(1.35rem - 6px);border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.35);transition:transform .18s}
+input[type=checkbox]:checked{background:var(--accent)}input[type=checkbox]:checked:after{transform:translateX(1rem)}
+.btn{display:inline-flex;align-items:center;gap:.35rem;border:1px solid var(--line);background:var(--panel2);border-radius:var(--rs);padding:.4rem .9rem;text-decoration:none;color:var(--ink);transition:border-color .15s,background .15s,transform .05s;white-space:nowrap}
+.btn:hover{border-color:color-mix(in srgb,var(--accent) 60%,var(--line));background:color-mix(in srgb,var(--accent) 8%,var(--panel2))}.btn:active{transform:translateY(1px)}
+.btn.pri{background:linear-gradient(135deg,var(--accent),var(--accent2));color:var(--on-accent);border-color:transparent;font-weight:700;box-shadow:0 8px 20px -10px var(--accent)}.btn.pri:hover{filter:brightness(1.07)}
+.btn.dng{color:var(--danger);border-color:color-mix(in srgb,var(--danger) 45%,var(--line));background:transparent}.btn.dng:hover{background:color-mix(in srgb,var(--danger) 10%,transparent)}
+.btn.sm{padding:.12rem .6rem;font-size:.78rem;border-radius:.55rem}.btn[disabled]{opacity:.45;pointer-events:none}
+.btn.ghost{background:transparent;border-color:transparent;color:var(--muted)}.btn.ghost:hover{color:var(--ink);background:color-mix(in srgb,var(--ink) 7%,transparent)}
+.chip{display:inline-flex;gap:.3rem;align-items:center;border:1px solid var(--line);border-radius:999px;padding:.1rem .75rem;font-size:.8rem;margin:.15rem;background:var(--panel2);transition:border-color .15s}.chip:hover{border-color:var(--accent)}.chip.on{border-color:var(--accent);color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,transparent)}
+.seg{display:inline-flex;background:var(--panel2);border:1px solid var(--line);border-radius:.8rem;padding:3px;gap:2px}
+.seg button{border:0;background:transparent;border-radius:.6rem;padding:.22rem .8rem;font-size:.82rem;color:var(--muted);transition:background .15s,color .15s}
+.seg button:hover{color:var(--ink)}.seg button.on{background:var(--elev);color:var(--ink);font-weight:650;box-shadow:0 1px 4px rgba(0,0,0,.25)}
+.seg button.on[data-k=odd]{background:color-mix(in srgb,var(--odd) 20%,var(--elev));color:var(--odd)}.seg button.on[data-k=even]{background:color-mix(in srgb,var(--even) 20%,var(--elev));color:var(--even)}
+/* 单双周徽标 */
+.pb{display:inline-flex;align-items:center;gap:.25rem;font-size:.74rem;font-weight:650;padding:.12rem .65rem;border-radius:99px;border:1px solid var(--line);color:var(--muted);background:transparent;cursor:default}
+.pb.odd{color:var(--odd);border-color:color-mix(in srgb,var(--odd) 45%,transparent);background:color-mix(in srgb,var(--odd) 12%,transparent)}
+.pb.even{color:var(--even);border-color:color-mix(in srgb,var(--even) 45%,transparent);background:color-mix(in srgb,var(--even) 12%,transparent)}
+a.pb{cursor:pointer}
+table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid var(--line2);padding:.45rem .6rem;text-align:left;vertical-align:top;font-size:.85rem}th{color:var(--muted);font-weight:600;font-size:.78rem;letter-spacing:.04em}tr:hover td{background:color-mix(in srgb,var(--ink) 3%,transparent)}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(26rem,1fr));gap:1.1rem;align-items:start}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr));gap:.8rem;margin-bottom:1rem}
+.kpi{border:1px solid var(--line);border-radius:var(--r);padding:.85rem 1.1rem;background:var(--panel);box-shadow:var(--shadow);position:relative;overflow:hidden}
+.kpi:before{content:"";position:absolute;inset:0 auto 0 0;width:3px;background:var(--k,var(--accent))}
+.kpi b{display:block;font-size:1.75rem;font-weight:650;line-height:1.25;letter-spacing:-.02em}.kpi span{font-size:.74rem;color:var(--muted);display:block}.kpi span:first-child{text-transform:none;letter-spacing:.04em}
+.kpi.odd{--k:var(--odd)}.kpi.even{--k:var(--even)}.kpi.warn{--k:var(--warn)}.kpi.bad{--k:var(--danger)}
+.bars{display:grid;gap:.3rem}.bars div{display:grid;grid-template-columns:7rem 1fr 4rem;gap:.5rem;align-items:center;font-size:.8rem}.bars i{display:block;height:.8rem;border-radius:.4rem;background:linear-gradient(90deg,var(--accent),var(--accent2))}
+.tl{position:relative;height:2.4rem;border:1px solid var(--line);border-radius:.7rem;background:var(--panel2);margin:.5rem 0;overflow:hidden}.tl i{position:absolute;top:4px;bottom:4px;border-radius:.45rem;font-style:normal;font-size:.7rem;padding:0 .4rem;overflow:hidden;color:#06150d;display:flex;align-items:center;font-weight:600}
+#pv{border:1px solid var(--line);border-radius:var(--r);overflow:hidden;position:relative;background:#000}#pv iframe{border:0;width:1600px;height:900px;transform-origin:0 0;position:absolute;left:0;top:0}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:1.4rem;background:color-mix(in srgb,var(--elev) 92%,transparent);backdrop-filter:blur(12px);border:1px solid color-mix(in srgb,var(--accent) 45%,var(--line));border-radius:99px;padding:.55rem 1.3rem;z-index:99;box-shadow:0 18px 40px -16px rgba(0,0,0,.7);animation:tin .22s ease-out}
+@keyframes tin{from{opacity:0;transform:translate(-50%,10px)}}
+dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:22px;padding:1.4rem 1.5rem;max-width:min(60rem,94vw);width:60rem;box-shadow:0 40px 90px -30px rgba(0,0,0,.8)}dialog::backdrop{background:rgba(2,8,5,.62);backdrop-filter:blur(3px)}
+.srch{position:sticky;top:0;background:var(--bg);padding:.5rem 0;z-index:5}
 .fav{cursor:pointer;color:var(--dim)}.fav.on{color:var(--warn)}
-@media(max-width:1000px){body{grid-template-columns:1fr}nav{grid-row:2;display:flex;overflow:auto}#pl{grid-template-columns:1fr}header{grid-column:1}}
+/* ============ 周计划 ============ */
+.pcard{display:grid;grid-template-columns:auto 1fr auto;gap:1.3rem;align-items:center;position:relative;overflow:hidden;--pc:var(--dim)}
+.pcard.odd{--pc:var(--odd)}.pcard.even{--pc:var(--even)}
+.pcard:before{content:"";position:absolute;inset:0;background:radial-gradient(28rem 12rem at 0% 0%,color-mix(in srgb,var(--pc) 16%,transparent),transparent 70%);pointer-events:none}
+.pcard>*{position:relative}
+.pbig{width:5.6rem;height:5.6rem;border-radius:1.5rem;display:grid;place-items:center;text-align:center;background:color-mix(in srgb,var(--pc) 16%,var(--panel2));border:1px solid color-mix(in srgb,var(--pc) 50%,transparent);color:var(--pc)}
+.pbig b{font-size:1.7rem;line-height:1;font-weight:760}.pbig small{display:block;font-size:.72rem;opacity:.85;margin-top:.25rem}
+.pcard h4{margin:0 0 .15rem;font-size:1.05rem;font-weight:680}.pcard p{margin:.1rem 0;font-size:.82rem}
+.pwarn{display:inline-flex;gap:.4rem;align-items:flex-start;margin-top:.45rem;font-size:.8rem;color:var(--warn);background:color-mix(in srgb,var(--warn) 12%,transparent);border:1px solid color-mix(in srgb,var(--warn) 32%,transparent);border-radius:.7rem;padding:.3rem .7rem}
+.pact{display:grid;gap:.5rem;justify-items:end}
+.pstrip{grid-column:1/-1;display:flex;gap:.4rem;overflow:auto;padding:.2rem 0 .3rem;margin-top:.2rem}
+.wchip{flex:0 0 auto;min-width:4.4rem;border:1px solid var(--line);border-radius:.8rem;padding:.3rem .6rem;background:var(--panel2);text-align:center;transition:transform .12s,border-color .15s;line-height:1.3}
+.wchip small{display:block;font-size:.68rem;color:var(--dim)}.wchip b{font-size:.82rem;font-weight:650}
+.wchip.odd b{color:var(--odd)}.wchip.even b{color:var(--even)}
+.wchip:hover{transform:translateY(-2px);border-color:var(--accent)}
+.wchip.view{border-color:var(--ink);background:color-mix(in srgb,var(--ink) 8%,var(--panel2))}.wchip.cur small:after{content:" · 本周";color:var(--accent)}
+.pset{grid-column:1/-1;border-top:1px dashed var(--line);padding-top:.6rem;margin-top:.1rem}.pset summary{cursor:pointer;color:var(--muted);font-size:.84rem;user-select:none}.pset summary:hover{color:var(--ink)}
+.toolbar{display:flex;gap:.7rem 1rem;align-items:center;flex-wrap:wrap;padding:.65rem .9rem;}
+.toolbar .sp{flex:1}.tgroup{display:flex;gap:.35rem;align-items:center;flex-wrap:wrap}.tgroup .wk{display:flex;gap:.5rem;align-items:center;min-width:12rem;justify-content:center}
+.tpl{display:flex;gap:.3rem;align-items:center;flex-wrap:wrap;margin:-.2rem 0 .9rem}.tpl>label{color:var(--muted);font-size:.8rem;margin-right:.3rem}
+#pl{display:grid;grid-template-columns:minmax(0,1fr) 22.5rem;gap:1.1rem;align-items:start}
+.cal{position:relative;display:grid;grid-template-columns:3.4rem repeat(7,minmax(0,1fr));border:1px solid var(--line);border-radius:var(--r);overflow:clip;background:var(--panel);user-select:none;box-shadow:var(--shadow)}
+.cal:before{content:"";grid-column:1/-1;grid-row:1;height:3px;background:var(--pc,var(--dim));margin-bottom:-3px;z-index:2;opacity:.9}
+.cal.odd{--pc:var(--odd)}.cal.even{--pc:var(--even)}
+.cal .hd{position:sticky;top:0;z-index:8;padding:.5rem .3rem .45rem;border-bottom:1px solid var(--line);border-left:1px solid var(--line2);text-align:center;background:color-mix(in srgb,var(--panel) 94%,transparent);backdrop-filter:blur(8px);line-height:1.25}
+.cal .hd .dn{display:block;font-size:.86rem;font-weight:650}.cal .hd .dd{display:block;font-size:.7rem;color:var(--dim)}
+.cal .hd.today .dn{color:var(--on-accent);background:var(--accent);border-radius:99px;display:inline-block;padding:0 .7rem}.cal .hd.today .dd{color:var(--accent)}
+.cal .tm{position:relative;font-size:.64rem;color:var(--dim)}
+.cal .col{position:relative;border-left:1px solid var(--line2);background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(var(--line2) 1px,transparent 1px);background-size:100% var(--hh),100% calc(var(--hh)/2)}
+.cal .col.today{background-color:color-mix(in srgb,var(--accent) 4%,transparent)}
+.now{position:absolute;left:0;right:0;height:2px;background:var(--danger);z-index:6;pointer-events:none}.now:before{content:"";position:absolute;left:-4px;top:-3px;width:8px;height:8px;border-radius:50%;background:var(--danger)}
+.slot{position:absolute;left:3px;right:3px;border-radius:.65rem;padding:.2rem .5rem .2rem .55rem;font-size:.74rem;overflow:hidden;cursor:grab;color:var(--ink);line-height:1.3;
+ background:color-mix(in srgb,var(--c) 26%,var(--panel));border:1px solid color-mix(in srgb,var(--c) 45%,transparent);box-shadow:inset 3px 0 0 var(--c),0 4px 12px -8px rgba(0,0,0,.6);transition:box-shadow .15s,opacity .15s,transform .12s}
+.slot:hover{transform:translateY(-1px);box-shadow:inset 3px 0 0 var(--c),0 10px 22px -10px rgba(0,0,0,.7);z-index:4}
+.slot .t{font-weight:680;font-size:.8rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:1.1rem}.slot .m{font-size:.68rem;opacity:.78;white-space:nowrap}.slot.short .m{display:none}
+.slot .pp{position:absolute;right:.3rem;top:.25rem;font-style:normal;width:1.05rem;height:1.05rem;border-radius:50%;display:grid;place-items:center;font-size:.62rem;font-weight:800;color:#111}
+.slot .pp.odd{background:var(--odd)}.slot .pp.even{background:var(--even)}
+.slot.st-parity,.slot.st-off{opacity:.38;background-image:repeating-linear-gradient(135deg,transparent 0 6px,color-mix(in srgb,var(--ink) 9%,transparent) 6px 7px)}.slot.st-parity:hover,.slot.st-off:hover{opacity:.8}
+.slot.st-off{border-style:dashed}
+.slot.st-skip{opacity:.45}.slot.st-skip .t{text-decoration:line-through}
+.slot.st-force:after{content:"★";position:absolute;right:.3rem;bottom:.1rem;color:var(--warn);font-size:.72rem}
+.slot.ghost{cursor:pointer;border-style:dashed}
+.slot.sel{outline:2px solid var(--ink);outline-offset:1px;z-index:5}
+.slot.bad{box-shadow:inset 3px 0 0 var(--c),0 0 0 2px var(--danger)}
+.slot .rz{position:absolute;left:0;right:0;bottom:0;height:8px;cursor:ns-resize}.slot .rz:after{content:"";position:absolute;left:50%;bottom:2px;width:1.4rem;height:3px;margin-left:-.7rem;border-radius:3px;background:color-mix(in srgb,var(--ink) 35%,transparent);opacity:0;transition:opacity .15s}.slot:hover .rz:after{opacity:1}
+.legend{display:flex;gap:1rem;flex-wrap:wrap;font-size:.74rem;color:var(--muted);margin:.5rem .2rem 0}.legend i{display:inline-block;width:.8rem;height:.8rem;border-radius:.25rem;vertical-align:-.12rem;margin-right:.3rem}
+.issue{display:flex;gap:.6rem;align-items:center;border:1px solid var(--line);border-radius:.8rem;padding:.4rem .8rem;margin:.35rem 0;font-size:.82rem;background:var(--panel2)}.issue.error{border-color:color-mix(in srgb,var(--danger) 55%,transparent);background:color-mix(in srgb,var(--danger) 7%,var(--panel2))}.issue.warn{border-color:color-mix(in srgb,var(--warn) 50%,transparent);background:color-mix(in srgb,var(--warn) 6%,var(--panel2))}.issue.info{border-color:color-mix(in srgb,var(--info) 40%,transparent)}.issue span{flex:1}
+.fgrid{display:grid;grid-template-columns:1fr 1fr;gap:.7rem .8rem}.fgrid .full{grid-column:1/-1}
+.fld label{display:block;font-size:.72rem;color:var(--muted);margin-bottom:.2rem;letter-spacing:.03em}.fld .in,.fld select,.fld input[type=text],.fld input[type=time],.fld input[type=number],.fld input[type=date]{width:100%}
+.occ{display:flex;flex-wrap:wrap;gap:.3rem;margin:.3rem 0 0}.occ i{font-style:normal;font-size:.7rem;padding:.08rem .5rem;border-radius:.5rem;border:1px solid var(--line);color:var(--dim)}
+.occ i.on{color:var(--ink);border-color:var(--accent);background:color-mix(in srgb,var(--accent) 16%,transparent)}.occ i.force{color:var(--warn);border-color:var(--warn)}.occ i.skip{text-decoration:line-through;color:var(--danger);border-color:color-mix(in srgb,var(--danger) 45%,transparent)}
+.sec{margin-top:1rem;padding-top:.8rem;border-top:1px dashed var(--line)}.sec>b{font-size:.82rem}
+details.adv summary{cursor:pointer;color:var(--muted);font-size:.82rem;margin:.8rem 0 .4rem;user-select:none}
+@media(max-width:1200px){#pl{grid-template-columns:1fr}.pcard{grid-template-columns:auto 1fr}.pact{grid-column:1/-1;justify-items:start}}
+@media(max-width:900px){body{grid-template-columns:1fr;grid-template-rows:auto 1fr;overflow:auto}.side{height:auto;flex-direction:row;align-items:center;padding:.5rem .7rem;border-right:0;border-bottom:1px solid var(--line);gap:.8rem}.brand{padding:0}.brand small,.sidefoot,nav .ng{display:none}nav{flex-direction:row;overflow:auto}nav button.on:before{display:none}nav button span:not(.ni){white-space:nowrap}.shell{height:auto}main{overflow:visible;padding:1rem}.row>label{flex-basis:100%}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}main{scroll-behavior:auto}}
 </style>
 </head>
 <body data-t="dark">
-<header><h1>🧭 考试模式 · 可视化工作室</h1><small>v1.4 · 单机单班 · 数据仅保存在本机</small><span class="sp"></span><span id="dirty" class="warn"></span><button class="btn" id="themeB">主题</button><button class="btn" onclick="window.open('/','_blank')">打开看板</button></header>
-<nav id="nav"></nav>
-<main id="main">加载中…</main>
+<aside class="side">
+ <div class="brand"><span class="logo"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg></span><div><b>考试模式</b><small>可视化工作室</small></div></div>
+ <nav id="nav"></nav>
+ <div class="sidefoot"><i></i><span>v1.4 · 单机单班 · 数据仅存本机</span></div>
+</aside>
+<div class="shell">
+ <header class="top"><div class="crumb">工作室 / <b id="crumb"></b></div><span class="sp"></span><span id="dirty"></span><a class="pb" id="parityTop" title="点击校准单双周" style="display:none"></a><button class="btn sm ghost" id="themeB" title="切换深色 / 浅色主题">🌓 主题</button><button class="btn sm" onclick="window.open('/','_blank')">打开看板 ↗</button></header>
+ <main id="main">加载中…</main>
+</div>
 <script>
 const TOKEN='__EXAM_TOKEN__';
 const WD=['','一','二','三','四','五','六','日'];
@@ -55,6 +177,13 @@ const $=(s,r=document)=>r.querySelector(s);
 const h=(tag,props,...kids)=>{const e=document.createElement(tag);if(props)for(const k in props){const v=props[k];if(k==='class')e.className=v;else if(k==='html')e.innerHTML=v;else if(k.startsWith('on'))e[k]=v;else if(k==='style')e.style.cssText=v;else if(v!==false&&v!=null)e.setAttribute(k,v===true?'':v)}kids.flat(9).forEach(c=>c!=null&&c!==false&&e.append(c.nodeType?c:document.createTextNode(c)));return e};
 const esc=t=>String(t==null?'':t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+/* 日期一律用「本地时间」处理：toISOString() 是 UTC，东八区凌晨会得到前一天，跨周时还会错位 */
+const pad2=n=>String(n).padStart(2,'0');
+const ymd=d=>d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate());
+const parseYmd=t=>{const [y,m,d]=t.split('-').map(Number);return new Date(y,m-1,d)};
+const addDays=(t,n)=>{const d=parseYmd(t);d.setDate(d.getDate()+n);return ymd(d)};
+const todayStr=()=>ymd(new Date());
+const mondayOf=t=>{const d=parseYmd(t);d.setDate(d.getDate()-((d.getDay()+6)%7));return ymd(d)};
 const get=(o,p)=>p.split('.').reduce((a,k)=>a==null?a:a[k],o);
 const setp=(o,p,v)=>{const ks=p.split('.');let a=o;ks.slice(0,-1).forEach(k=>a=a[k]=a[k]||{});a[ks.at(-1)]=v};
 let pin='';
@@ -96,7 +225,8 @@ const flushS=guard(async()=>{if(!Object.keys(sPending).length)return;const p=sPe
 /* ================= 标签页 ================= */
 const TABS=[['home','🏠 总览与向导'],['plan','📅 周测计划'],['board','🎨 看板设计'],['flow','🧩 流程与阶段'],['alert','🔔 提醒与声音'],['set','⚙ 设置中心'],['data','📊 数据与复盘'],['diag','🩺 自检与诊断'],['class','🌱 班级氛围']];
 let tab=location.hash.slice(1)||'home';
-function renderNav(){const n=$('#nav');n.innerHTML='';TABS.forEach(([k,l])=>n.append(h('button',{class:k===tab?'on':'',onclick:()=>{tab=k;location.hash=k;renderNav();render()}},l)))}
+const NAVG=[['概览',['home']],['排程',['plan']],['设计',['board','flow','alert','class']],['管理',['set','data','diag']]];
+function renderNav(){const n=$('#nav');n.innerHTML='';NAVG.forEach(([g,keys])=>{n.append(h('div',{class:'ng'},g));keys.forEach(k=>{const lab=TABS.find(t=>t[0]===k)[1],i=lab.indexOf(' ');n.append(h('button',{class:k===tab?'on':'',onclick:()=>{tab=k;location.hash=k;renderNav();render()}},h('span',{class:'ni'},lab.slice(0,i)),h('span',null,lab.slice(i+1))))})});const cur=TABS.find(t=>t[0]===tab);$('#crumb').textContent=cur?cur[1].slice(cur[1].indexOf(' ')+1):''}
 const render=guard(async()=>{const m=$('#main');const keep=m.scrollTop;m.innerHTML='';await TABS_FN[tab](m);m.scrollTop=keep});
 function dayName(i){return '周'+WD[i]}
 /* ---------- 预览组件（实时 / 多状态） ---------- */
@@ -108,111 +238,200 @@ function Preview(){const wrap=h('div',null);const box=h('div',{id:'pv',style:'he
 const TABS_FN={};
 TABS_FN.home=async m=>{
  const [pl,st,pf]=await Promise.all([api('/api/planner'),api('/api/state?hb=0'),api('/api/v14/preflight').catch(()=>null)]);
- m.append(h('h2',null,'总览'),h('div',{class:'kpis'},
-  kpi(st.active?'考试进行中':'空闲',st.active?st.subject:st.nextExamText.slice(0,16),'当前状态'),kpi(pl.week.days[0].parityText&&pl.doc.slots.length,'个周测槽位','本周 '+(pl.week.days.find(d=>d.date===new Date().toISOString().slice(0,10))||pl.week.days[0]).parityText),kpi(pl.issues.length,'处排程问题','周计划检查'),kpi(pf?pf.items.filter(i=>i.status!=='ok').length:'—','项待处理','考前自检')));
+ const pc=pl.parity.current,errN=pl.issues.filter(i=>i.level==='error').length;
+ m.append(h('h2',null,'总览'),h('p',{class:'mut'},'一眼看清今天的考试安排、本周单双周与待处理事项。'),h('div',{class:'kpis'},
+  kpi(st.active?'考试进行中':'空闲',st.active?st.subject:st.nextExamText.slice(0,16),'当前状态'),
+  kpi(pc.text+(pc.weekNo?' · 第'+pc.weekNo+'周':''),pc.reliable?pc.sourceText.slice(0,20):'⚠ 尚未校准，可能与学校实际相反','本周周次',pc.parity),
+  kpi(pl.doc.slots.length,'个周测安排','每周周测'),kpi(pl.issues.filter(i=>i.level!=='info').length,errN?errN+' 个错误，需要处理':'没有冲突','排程检查',errN?'bad':''),
+  kpi(pf?pf.items.filter(i=>i.status!=='ok').length:'—','项待处理','考前自检',pf&&pf.items.some(i=>i.status!=='ok')?'warn':'')));
+ if(!pc.reliable)m.append(h('div',{class:'card',style:'border-color:color-mix(in srgb,var(--warn) 50%,transparent)'},h('h3',null,'📅 单双周还没有校准'),h('p',{class:'mut',style:'margin-top:0'},pc.note||'尚未设置基准日，单双周是按默认周次推算的，可能与学校实际相反。'),h('div',{class:'row'},h('button',{class:'btn pri',onclick:()=>{tab='plan';location.hash='plan';renderNav();render()}},'去校准（只需点一下）'))));
  const today=st.today||[];
  m.append(h('div',{class:'card'},h('h3',null,'今天 · 取消与临时考试'),today.length?h('table',null,today.map(t=>h('tr',null,h('td',null,t.startIso.slice(11,16)+'—'+t.endIso.slice(11,16)),h('td',null,t.subject),h('td',null,{upcoming:'待开始',running:'进行中',done:'已结束',dismissed:'已终止'}[t.status]),h('td',null,t.status==='upcoming'&&h('button',{class:'btn sm dng',onclick:guard(async()=>{const r=prompt('取消原因（如：调课、运动会）：','临时调整');if(r===null)return;await apost('/api/control',{action:'cancel',id:t.id,reason:r});toast('已取消并记录');render()})},'临时取消'))))):h('p',{class:'mut'},'今天没有安排。'),
   h('div',{class:'row'},h('label',null,'临时考试'),h('input',{id:'qs',class:'in',placeholder:'科目',value:'数学'}),h('select',{id:'qm',class:'in'},[15,20,30,40,45,60].map(x=>h('option',{value:x,selected:x===45},x+' 分钟'))),h('select',{id:'qd',class:'in'},[[0,'立即'],[1,'1 分钟后'],[5,'5 分钟后'],[10,'10 分钟后']].map(x=>h('option',{value:x[0]},x[1]))),h('button',{class:'btn pri',onclick:guard(async()=>{await apost('/api/control',{action:'quick',subject:$('#qs').value,minutes:+$('#qm').value,delay:+$('#qd').value});toast('已创建临时考试，开考前将显示准备卡')})},'开始'))));
  m.append(h('div',{class:'card'},h('h3',null,'快速入口'),h('div',{class:'row'},h('button',{class:'btn pri',onclick:wizard},'🪄 本班周测配置向导'),h('button',{class:'btn',onclick:()=>{tab='plan';location.hash='plan';renderNav();render()}},'编辑每周周测'),h('button',{class:'btn',onclick:()=>window.open('/','_blank')},'打开看板'),h('button',{class:'btn',onclick:()=>window.open('/lookup','_blank')},'考场查询'),h('button',{class:'btn',onclick:()=>window.open('/annual','_blank')},'年度回顾'))));
  m.append(h('h3',null,'看板预览'),Preview())};
-const kpi=(a,b,c)=>h('div',{class:'kpi'},h('span',null,c),h('b',null,a),h('span',null,b));
-async function wizard(){const d=h('dialog'),S0={cls:SET.ClassName||'',lines:'周三 14:00-14:45 数学\n周五 15:30-16:00 英语',parity:'all',theme:'dark',fs:1.2,vol:.8};
+const kpi=(a,b,c,tone)=>h('div',{class:'kpi '+(tone||'')},h('span',null,c),h('b',null,a),h('span',null,b));
+async function wizard(){const d=h('dialog'),S0={cls:SET.ClassName||'',lines:'周三 14:00-14:45 数学\n周五 15:30-16:00 英语',parity:'all',now:'',theme:'dark',fs:1.2,vol:.8};
  d.append(h('h2',null,'🪄 本班周测配置向导'),h('p',{class:'mut'},'分步设置班级、周测科目、单双周、字号与音量。可随时在各页微调。'),
   row('① 班级标识',h('input',{class:'in',value:S0.cls,oninput:e=>S0.cls=e.target.value,placeholder:'如：高二(3)班'})),
   row('② 每周周测',h('textarea',{class:'in',rows:5,style:'width:100%',oninput:e=>S0.lines=e.target.value},S0.lines),h('small',{class:'mut'},'每行：周几 开始-结束 科目 [@考场]；也支持 CSV / 表格粘贴')),
-  row('③ 单双周',h('select',{class:'in',onchange:e=>S0.parity=e.target.value},[['all','每周都考'],['odd','仅单周'],['even','仅双周']].map(o=>h('option',{value:o[0]},o[1])))),
+  row('③ 这些周测的单双周',h('select',{class:'in',onchange:e=>S0.parity=e.target.value},[['all','每周都考'],['odd','仅单周'],['even','仅双周']].map(o=>h('option',{value:o[0]},o[1]))),h('small',{class:'mut'},'只作用于本次新导入的行；行末写 [单] / [双] 可单独指定')),
+  row('③ 本周是',h('select',{class:'in',onchange:e=>S0.now=e.target.value},[['','不修改（保持当前设置）'],['odd','单周'],['even','双周']].map(o=>h('option',{value:o[0]},o[1]))),h('small',{class:'mut'},'用来校准单双周，之后自动交替')),
   row('④ 后排字号',h('input',{type:'range',min:.8,max:1.8,step:.1,value:S0.fs,oninput:e=>S0.fs=+e.target.value})),
   row('⑤ 主题',h('select',{class:'in',onchange:e=>S0.theme=e.target.value},[['dark','深色'],['light','浅色'],['contrast','高对比'],['eye','护眼']].map(o=>h('option',{value:o[0]},o[1])))),
   row('⑥ 铃声音量',h('input',{type:'range',min:0,max:1,step:.05,value:S0.vol,oninput:e=>S0.vol=+e.target.value}),h('button',{class:'btn sm',onclick:guard(()=>apost('/api/v14/selftest',{kind:'start'}))},'🔔 试听')),
-  h('div',{class:'row'},h('button',{class:'btn pri',onclick:guard(async()=>{const r=await apost('/api/planner',{action:'import-apply',text:S0.lines.split('\n').map(l=>S0.parity==='all'?l:l).join('\n'),mode:'merge'});
-   if(S0.parity!=='all'){const p=await api('/api/planner');p.doc.slots.filter(s=>!s.note).forEach(s=>{if(s.parity==='all')s.parity=S0.parity});await apost('/api/planner',{action:'save',doc:p.doc})}
-   await apost('/api/studio/settings',{patch:{ClassName:S0.cls,FontScale:S0.fs,Theme:S0.theme,BellVolume:S0.vol,ProjectorMode:S0.fs>=1.4}});toast('向导完成：导入 '+r.imported+' 个周测');d.close();load()})},'应用'),h('button',{class:'btn',onclick:()=>d.close()},'取消')));
+  h('div',{class:'row'},h('button',{class:'btn pri',onclick:guard(async()=>{const r=await apost('/api/planner',{action:'import-apply',text:S0.lines,mode:'merge',defaultParity:S0.parity});
+   if(S0.now)await apost('/api/planner',{action:'parity-config',calibrate:S0.now,date:mondayOf(todayStr())});
+   await apost('/api/studio/settings',{patch:{ClassName:S0.cls,FontScale:S0.fs,Theme:S0.theme,BellVolume:S0.vol,ProjectorMode:S0.fs>=1.4}});toast('向导完成：导入 '+r.imported+' 个周测');d.close();PL=null;load()})},'应用'),h('button',{class:'btn',onclick:()=>d.close()},'取消')));
  document.body.append(d);d.showModal();d.onclose=()=>d.remove()}
 const row=(l,...c)=>h('div',{class:'row'},h('label',null,l),...c);
 /* ---------- 周测计划（SCHED-01） ---------- */
-const HH=48,T0=7,T1=21;
-let selId='',monday='',hist=[],histI=-1,planDirty=false,ticket=0;
+const HH=48;let T0=7,T1=21;
+let selId='',monday='',hist=[],histI=-1,planDirty=false,calOnly=false,parityOpen=false;
 const palette=['#7be0b2','#ffd166','#9ec5ff','#ff9fb0','#c4a5ff','#ffb27a','#a0e7e5','#d4e88a'];
 const colorOf=s=>((cfg.subjects[s]||{}).color)||palette[[...s].reduce((a,c)=>a+c.charCodeAt(0),0)%palette.length];
 const t2m=t=>{const [a,b]=t.split(':').map(Number);return a*60+b},m2t=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
-function pushHist(){hist=hist.slice(0,histI+1);hist.push(JSON.stringify(PL.doc));if(hist.length>60)hist.shift();histI=hist.length-1;planDirty=true;$('#dirty').textContent='● 周计划未保存'}
-async function planWeek(){const j=await apost('/api/planner',{action:'preview',doc:PL.doc,date:monday});PL.week=j.week;PL.issues=j.issues}
+const PLABEL={all:'每周',odd:'单周',even:'双周'},POPP={all:'all',odd:'even',even:'odd'};
+const newId=()=>Math.random().toString(36).slice(2,10);
+const clone=o=>JSON.parse(JSON.stringify(o));
+const markDirty=()=>{planDirty=true;$('#dirty').textContent='● 周计划未保存'};
+function pushHist(){hist=hist.slice(0,histI+1);hist.push(JSON.stringify(PL.doc));if(hist.length>60)hist.shift();histI=hist.length-1;markDirty()}
+const weekKeys=w=>w.days.flatMap(d=>d.items.map(i=>d.date+' '+i.start+'-'+i.end+' '+i.subject));
+/* 预览当前草稿；若有未保存修改，再用已保存版本算一份「基线」，用于变更影响清单（切换周次时也准确） */
+async function planWeek(){
+ const dirty=JSON.stringify(PL.doc)!==PL.savedJson;
+ const [j,b]=await Promise.all([apost('/api/planner',{action:'preview',doc:PL.doc,date:monday}),dirty?apost('/api/planner',{action:'preview',doc:JSON.parse(PL.savedJson),date:monday}):null]);
+ PL.week=j.week;PL.issues=j.issues;PL.parity=j.parity||PL.parity;PL.base=weekKeys((b||j).week)}
+/* 顶栏的「本周单双周」徽标 */
+async function refreshTop(){try{const P=await api('/api/planner/parity');const e=$('#parityTop'),c=P.current;e.style.display='';e.className='pb '+c.parity;e.textContent='本周 · '+c.text+(c.weekNo?' · 第 '+c.weekNo+' 周':'')+(c.reliable?'':' · 未校准');e.onclick=()=>{tab='plan';location.hash='plan';monday='';if(PL)PL._ok=0;renderNav();render()}}catch(e){}}
+function fitRange(){let a=7,b=21;PL.doc.slots.forEach(s=>{a=Math.min(a,Math.floor(t2m(s.start)/60));b=Math.max(b,Math.ceil((t2m(s.start)+s.duration)/60))});T0=clamp(a,0,20);T1=clamp(b,T0+4,24)}
 TABS_FN.plan=async m=>{
- if(!PL||!PL._ok){PL=await api('/api/planner'+(monday?'?date='+monday:''));PL._ok=1;hist=[JSON.stringify(PL.doc)];histI=0;monday=PL.week.monday;PL.base=PL.base||weekKeys(PL.week)}
+ if(!PL||!PL._ok){PL=await api('/api/planner'+(monday?'?date='+monday:''));PL._ok=1;PL.savedJson=JSON.stringify(PL.doc);hist=[PL.savedJson];histI=0;monday=PL.week.monday;PL.base=weekKeys(PL.week);planDirty=false;$('#dirty').textContent=''}
+ fitRange();
  const doc=PL.doc,sel=doc.slots.find(s=>s.id===selId);
- m.append(h('h2',null,'每周周测计划'),h('p',{class:'mut'},'在星期 × 时间的网格上点击、拖动、缩放来安排；空白处双击新建，拖动模板到格子里即可放置。修改即时预览，确认后点「保存并应用」。'));
+ m.append(h('h2',null,'每周周测计划'),h('p',{class:'mut'},'先确认本周是「单周」还是「双周」，再在星期 × 时间的网格上点击、拖动、缩放来安排；空白处双击新建，拖动模板到格子里即可放置。修改即时预览，确认后点「保存并应用」。'));
  /* 迁移卡 */
- if(!PL.migrated&&PL.legacyLines>0&&PL.migrationPreview&&PL.migrationPreview.created>0)m.append(h('div',{class:'card',style:'border-color:var(--warn)'},h('b',null,'🔁 发现旧版「每天重复」的手动周测计划 '+PL.legacyLines+' 行'),h('p',{class:'mut'},'将转换为上方网格中的 '+PL.migrationPreview.created+' 个槽位；带明确日期的单次考试保持不变。迁移前自动备份，随时可回退。'),h('ul',null,PL.migrationPreview.notes.slice(0,6).map(n=>h('li',{class:'mut'},n))),h('div',{class:'row'},h('button',{class:'btn pri',onclick:guard(async()=>{const r=await apost('/api/planner',{action:'migrate',apply:true});toast('迁移完成：新增 '+r.report.created+' 个槽位（已备份）');PL=null;render()})},'迁移并备份'),h('button',{class:'btn',onclick:guard(async()=>{await apost('/api/planner',{action:'migrate',apply:false});PL.migrationPreview=null;render()})},'暂不迁移'))));
+ if(!PL.migrated&&PL.legacyLines>0&&PL.migrationPreview&&PL.migrationPreview.created>0)m.append(h('div',{class:'card',style:'border-color:var(--warn)'},h('h3',null,'🔁 发现旧版「每天重复」的手动周测计划 '+PL.legacyLines+' 行'),h('p',{class:'mut'},'将转换为下方网格中的 '+PL.migrationPreview.created+' 个槽位；带明确日期的单次考试保持不变。迁移前自动备份，随时可回退。'),h('ul',null,PL.migrationPreview.notes.slice(0,6).map(n=>h('li',{class:'mut'},n))),h('div',{class:'row'},h('button',{class:'btn pri',onclick:guard(async()=>{const r=await apost('/api/planner',{action:'migrate',apply:true});toast('迁移完成：新增 '+r.report.created+' 个槽位（已备份）');PL=null;render()})},'迁移并备份'),h('button',{class:'btn',onclick:guard(async()=>{await apost('/api/planner',{action:'migrate',apply:false});PL.migrationPreview=null;render()})},'暂不迁移'))));
  if(PL.hasBackup)m.append(h('div',{class:'card'},h('span',null,'已存在迁移前备份。如新界面不符合预期，可一键恢复旧配置：'),h('button',{class:'btn sm dng',onclick:guard(async()=>{if(!confirm('回退到迁移前的旧配置？当前周计划将被替换。'))return;await apost('/api/planner',{action:'rollback'});PL=null;toast('已回退');render()})},'回退迁移')));
- /* 工具栏 */
- const tb=h('div',{class:'row'},h('button',{class:'btn',onclick:()=>shift(-7)},'◀ 上一周'),h('b',null,monday+' 起'),h('button',{class:'btn',onclick:()=>shift(7)},'下一周 ▶'),h('button',{class:'btn',onclick:()=>{monday=new Date().toISOString().slice(0,10);PL._ok=0;render()}},'本周'),h('span',{class:'sp',style:'flex:1'}),
-  h('button',{class:'btn',onclick:()=>undo(-1)},'↶ 撤销'),h('button',{class:'btn',onclick:()=>undo(1)},'↷ 重做'),h('button',{class:'btn',onclick:guard(async()=>{const j=await apost('/api/planner',{action:'from-lessons',date:monday});let n=0;j.slots.forEach(x=>{if(!PL.doc.slots.some(y=>y.weekday===x.weekday&&y.start===x.start&&y.subject===x.subject)){x.id=Math.random().toString(36).slice(2,10);PL.doc.slots.push(x);n++}});if(n){pushHist();await planWeek();render()}toast(n?'已从课表复制 '+n+' 个周测，可继续微调':'课表里没有可复制的新周测')})},'📥 从课表复制'),h('button',{class:'btn',onclick:openImport},'⬆ 导入'),h('a',{class:'btn',href:'/api/planner/csv?kind=export'},'⬇ 导出 CSV'),h('button',{class:'btn pri',onclick:guard(savePlan)},'💾 保存并应用'));
- m.append(tb);
+ m.append(parityCard(),toolbar());
  /* 模板条 */
- const tp=h('div',{class:'row'},h('label',{style:'min-width:auto'},'模板：'),doc.templates.map((t,i)=>h('span',{class:'chip'+(t.favorite?' on':''),draggable:true,ondragstart:e=>e.dataTransfer.setData('text/plain','tpl:'+i),onclick:()=>addAt(null,null,t)},h('span',{class:'fav'+(t.favorite?' on':''),onclick:e=>{e.stopPropagation();t.favorite=!t.favorite;pushHist();render()}},'★'),t.name+(t.subject?'·'+t.subject:''))),h('button',{class:'btn sm',onclick:()=>{const n=prompt('模板名称（如：数学周测 45 分钟）');if(!n)return;doc.templates.push({name:n,subject:'',duration:45,kind:'周测',parity:'all',favorite:true});pushHist();render()}},'+ 新模板'));
- m.append(tp);
- m.append(h('div',{id:'pl'},h('div',null,calendar(),issues()),sidePanel(sel)));
+ m.append(h('div',{class:'tpl'},h('label',null,'模板（点击添加 / 拖到网格）'),doc.templates.map((t,i)=>h('span',{class:'chip'+(t.favorite?' on':''),draggable:true,ondragstart:e=>e.dataTransfer.setData('text/plain','tpl:'+i),onclick:()=>addAt(null,null,t)},h('span',{class:'fav'+(t.favorite?' on':''),onclick:e=>{e.stopPropagation();t.favorite=!t.favorite;pushHist();render()}},'★'),t.name+(t.subject?'·'+t.subject:'')+(t.parity&&t.parity!=='all'?' · '+PLABEL[t.parity]:''))),h('button',{class:'btn sm',onclick:()=>{const n=prompt('模板名称（如：数学周测 45 分钟）');if(!n)return;doc.templates.push({name:n,subject:'',duration:45,kind:'周测',parity:'all',favorite:true});pushHist();render()}},'+ 新模板')));
+ m.append(h('div',{id:'pl'},h('div',{class:'plmain'},calendar(),legend(),issues()),sidePanel(sel)));
 };
-function shift(d){const x=new Date(monday);x.setDate(x.getDate()+d);monday=x.toISOString().slice(0,10);PL._ok=0;render()}
-function undo(d){const i=histI+d;if(i<0||i>=hist.length)return;histI=i;PL.doc=JSON.parse(hist[i]);planDirty=true;guard(async()=>{await planWeek();render()})()}
+/* ---- 单双周面板：当前周是单还是双、依据是什么、一键校准、前后若干周 ---- */
+function parityCard(){
+ const P=PL.parity,c=P.current,wk=PL.week,realMon=mondayOf(todayStr());
+ const box=h('div',{class:'card pcard '+c.parity});
+ const calibrate=kind=>guard(async()=>{
+  if(c.parity===kind&&c.source==='custom'&&c.reliable)return toast('已经是'+PLABEL[kind]+'了');
+  if(!confirm(`把 ${wk.monday.slice(5)} 起的这一周设为「${PLABEL[kind]}」？\n\n之后的周会按此依次交替（单、双、单、双…），并改用「自定义基准日」来计算。\n课表里的安排不会被改动。`))return;
+  await apost('/api/planner',{action:'parity-config',calibrate:kind,date:wk.monday});await planWeek();refreshTop();toast('✓ 已校准：这一周是'+PLABEL[kind]);render()});
+ box.append(
+  h('div',{class:'pbig'},h('div',null,h('b',null,c.text),h('small',null,c.weekNo?'第 '+c.weekNo+' 周':'周次未知'))),
+  h('div',null,h('h4',null,`${wk.monday.slice(5)} ~ ${addDays(wk.monday,6).slice(5)} 是「${c.text}」`),
+   h('p',{class:'mut'},'判定依据：'+c.sourceText),
+   h('p',{class:'mut'},'带「单周 / 双周」标记的安排只在对应的周生效；「每周」的安排不受影响。'),
+   (!c.reliable||c.note)&&h('div',{class:'pwarn'},h('span',null,'⚠'),h('span',null,(c.note||'')+(c.reliable?'':' 未校准时单双周可能与学校实际相反。')))),
+  h('div',{class:'pact'},h('div',{class:'seg'},h('button',{'data-k':'odd',class:c.parity==='odd'?'on':'',onclick:calibrate('odd')},'这周是单周'),h('button',{'data-k':'even',class:c.parity==='even'?'on':'',onclick:calibrate('even')},'这周是双周')),h('small',{class:'mut'},'点一下即可校准，随后自动交替')));
+ const strip=h('div',{class:'pstrip'});
+ (P.weeks||[]).forEach(w=>strip.append(h('button',{class:'wchip '+w.parity+(w.monday===wk.monday?' view':'')+(w.monday===realMon?' cur':''),title:w.monday+' 起的一周 · '+PLABEL[w.parity],onclick:()=>gotoWeek(w.monday)},h('small',null,w.monday.slice(5)),h('b',null,PLABEL[w.parity]+(w.weekNo?' · W'+w.weekNo:'')))));
+ box.append(strip);
+ /* 高级设置 */
+ const st={source:P.source,baseDate:P.baseDate||'',mode:P.mode};
+ box.append(h('details',{class:'pset',open:parityOpen,ontoggle:e=>{parityOpen=e.target.open}},h('summary',null,'来源与高级设置'),
+  h('div',{class:'row'},h('label',null,'单双周来源'),h('select',{class:'in',onchange:e=>st.source=e.target.value},[['classisland','跟随 ClassIsland 多周轮换（推荐）'],['custom','自定义基准日']].map(o=>h('option',{value:o[0],selected:o[0]===st.source},o[1])))),
+  h('div',{class:'row'},h('label',null,'单周基准日'),h('input',{type:'date',class:'in',value:st.baseDate,onchange:e=>st.baseDate=e.target.value}),h('small',{class:'mut'},'该日所在周 = 单周（第 1 周）；留空则用学期开始日 '+(P.semesterStart||'（未设置）'))),
+  h('div',{class:'row'},h('label',null,'课表识别的周次筛选'),h('select',{class:'in',onchange:e=>st.mode=e.target.value},[['all','每周都识别'],['odd','只在单周识别课表里的周测'],['even','只在双周识别课表里的周测']].map(o=>h('option',{value:o[0],selected:o[0]===st.mode},o[1]))),h('small',{class:'mut'},'只影响「从课表自动识别」的考试，不影响本页的周测计划')),
+  h('div',{class:'row'},h('button',{class:'btn pri',onclick:guard(async()=>{await apost('/api/planner',{action:'parity-config',source:st.source,baseDate:st.baseDate,mode:st.mode,date:monday});await planWeek();refreshTop();toast('✓ 单双周设置已保存');render()})},'保存单双周设置'))));
+ return box}
+async function gotoWeek(m){monday=m;await guard(async()=>{await planWeek();render()})()}
+function toolbar(){
+ const wk=PL.week,isThis=wk.monday===mondayOf(todayStr()),doc=PL.doc;
+ const swap=guard(async()=>{if(!doc.slots.some(s=>s.parity!=='all'))return toast('没有标注单双周的安排');if(!confirm('把所有「单周」安排改成「双周」、「双周」改成「单周」？\n适用于整体弄反的情况（可撤销）。'))return;doc.slots.forEach(s=>s.parity=POPP[s.parity]);doc.templates.forEach(t=>t.parity=POPP[t.parity||'all']);pushHist();await planWeek();render()});
+ return h('div',{class:'card toolbar'},
+  h('div',{class:'tgroup'},h('button',{class:'btn',title:'上一周',onclick:()=>gotoWeek(addDays(monday,-7))},'◀'),h('div',{class:'wk'},h('b',null,wk.monday.slice(5)+' ~ '+addDays(wk.monday,6).slice(5)),h('span',{class:'pb '+wk.parity},PLABEL[wk.parity]+(wk.weekNo?' · 第 '+wk.weekNo+' 周':''))),h('button',{class:'btn',title:'下一周',onclick:()=>gotoWeek(addDays(monday,7))},'▶'),!isThis&&h('button',{class:'btn',onclick:()=>gotoWeek(mondayOf(todayStr()))},'回到本周')),
+  h('div',{class:'seg',title:'网格里显示哪些安排'},[[false,'全部安排'],[true,'仅本周生效']].map(([v,l])=>h('button',{class:v===calOnly?'on':'',onclick:()=>{calOnly=v;render()}},l))),
+  h('span',{class:'sp'}),
+  h('div',{class:'tgroup'},h('button',{class:'btn ghost',title:'撤销',onclick:()=>undo(-1)},'↶ 撤销'),h('button',{class:'btn ghost',title:'重做',onclick:()=>undo(1)},'↷ 重做'),
+   h('button',{class:'btn',title:'整体弄反了？一键对调',onclick:swap},'⇄ 单双周互换'),
+   h('button',{class:'btn',onclick:guard(async()=>{const j=await apost('/api/planner',{action:'from-lessons',date:monday});let n=0;j.slots.forEach(x=>{if(!PL.doc.slots.some(y=>y.weekday===x.weekday&&y.start===x.start&&y.subject===x.subject&&y.parity===x.parity)){x.id=newId();PL.doc.slots.push(x);n++}});if(n){pushHist();await planWeek();render()}toast(n?'已从课表复制 '+n+' 个周测（已按单双周标注），可继续微调':'课表里没有可复制的新周测')})},'📥 从课表复制'),
+   h('button',{class:'btn',onclick:openImport},'⬆ 导入'),h('a',{class:'btn',href:'/api/planner/csv?kind=export'},'⬇ 导出'),
+   h('button',{class:'btn pri',onclick:guard(savePlan)},'💾 保存并应用')))}
+function undo(d){const i=histI+d;if(i<0||i>=hist.length)return;histI=i;PL.doc=JSON.parse(hist[i]);markDirty();guard(async()=>{await planWeek();render()})()}
+const STATE_TIP={on:'本周生效',force:'本日强制启用',skip:'本日被例外停用',off:'已停用',weekday:'',parity:''};
 function calendar(){
- const doc=PL.doc,days=PL.week.days,today=new Date().toISOString().slice(0,10),H=(T1-T0)*HH;
- const cal=h('div',{class:'cal',style:`--hh:${HH}px`});
- cal.append(h('div',{class:'hd'}));days.forEach(d=>cal.append(h('div',{class:'hd'+(d.date===today?' today':'')},dayName(d.weekday)+' '+d.date.slice(5),h('small',null,d.parityText))));
- cal.append(h('div',{class:'tm',style:`height:${H}px`},Array.from({length:T1-T0},(_,i)=>h('div',{style:`position:absolute;top:${i*HH-8}px;right:4px`},String(T0+i).padStart(2,'0')+':00'))));
- for(let wd=1;wd<=7;wd++){const day=days[wd-1],col=h('div',{class:'col',style:`height:${H}px`,'data-wd':wd});
-  col.ondblclick=e=>{if(e.target!==col)return;const y=e.offsetY;addAt(wd,m2t(Math.round((T0*60+y/HH*60)/5)*5))};
-  col.ondragover=e=>e.preventDefault();col.ondrop=e=>{e.preventDefault();const v=e.dataTransfer.getData('text/plain');if(!v.startsWith('tpl:'))return;const r=col.getBoundingClientRect();addAt(wd,m2t(Math.round((T0*60+(e.clientY-r.top)/HH*60)/5)*5),doc.templates[+v.slice(4)])};
-  doc.slots.filter(s=>s.weekday===wd).forEach(s=>{const st=t2m(s.start),top=(st-T0*60)/60*HH,hgt=Math.max(16,s.duration/60*HH),skipped=day.skipped.some(x=>x.id===s.id),eff=day.items.some(x=>x.id===s.id),forced=day.items.some(x=>x.id===s.id&&x.forced),bad=PL.issues.some(i=>i.slotId===s.id&&i.level==='error'),c=colorOf(s.subject||'?');
-   const b=h('div',{class:'slot'+(s.id===selId?' sel':'')+(!s.enabled?' off':'')+(!eff&&s.enabled&&!skipped?' nowk':'')+(skipped?' skip':'')+(forced?' forced':'')+(bad?' bad':''),style:`top:${top}px;height:${hgt}px;background:${c}`,title:`${s.subject} ${s.start}-${m2t(st+s.duration)}${s.parity!=='all'?' · '+(s.parity==='odd'?'单周':'双周'):''}`},h('b',null,((cfg.subjects[s.subject]||{}).icon||'')+' '+(s.subject||'（未填）')),s.start+' · '+s.duration+'′'+(s.parity!=='all'?(s.parity==='odd'?' 单':' 双'):''),h('div',{class:'rz'}));
-   drag(b,s,col);cal.lastChild&&0;col.append(b)});cal.append(col)}
+ const doc=PL.doc,days=PL.week.days,today=todayStr(),H=(T1-T0)*HH;
+ const cal=h('div',{class:'cal '+PL.week.parity,style:`--hh:${HH}px`});
+ cal.append(h('div',{class:'hd'}));
+ days.forEach(d=>cal.append(h('div',{class:'hd'+(d.date===today?' today':'')},h('span',{class:'dn'},dayName(d.weekday)),h('span',{class:'dd'},d.date.slice(5)))));
+ cal.append(h('div',{class:'tm',style:`height:${H}px`},Array.from({length:T1-T0},(_,i)=>h('div',{style:`position:absolute;top:${i*HH-8}px;right:6px`},String(T0+i).padStart(2,'0')+':00'))));
+ for(let wd=1;wd<=7;wd++){const day=days[wd-1],col=h('div',{class:'col'+(day.date===today?' today':''),style:`height:${H}px`,'data-wd':wd});
+  col.ondblclick=e=>{if(e.target!==col)return;addAt(wd,m2t(clamp(Math.round((T0*60+e.offsetY/HH*60)/5)*5,T0*60,T1*60-5)))};
+  col.ondragover=e=>e.preventDefault();col.ondrop=e=>{e.preventDefault();const v=e.dataTransfer.getData('text/plain');if(!v.startsWith('tpl:'))return;const r=col.getBoundingClientRect();addAt(wd,m2t(clamp(Math.round((T0*60+(e.clientY-r.top)/HH*60)/5)*5,T0*60,T1*60-5)),doc.templates[+v.slice(4)])};
+  if(day.date===today){const n=new Date(),mm=n.getHours()*60+n.getMinutes();if(mm>=T0*60&&mm<=T1*60)col.append(h('div',{class:'now',style:`top:${(mm-T0*60)/60*HH}px`}))}
+  doc.slots.forEach(s=>{
+   const st=day.states[s.id],ghost=s.weekday!==wd;
+   if(ghost&&st!=='force')return;                      /* 其他星期的「强制启用」安排，在这一天以虚线块显示 */
+   if(calOnly&&st!=='on'&&st!=='force')return;
+   const a=t2m(s.start),top=(a-T0*60)/60*HH,hgt=Math.max(18,s.duration/60*HH),c=colorOf(s.subject||'?'),bad=PL.issues.some(i=>i.slotId===s.id&&i.level==='error');
+   const tip=`${s.subject||'（未填）'} ${s.start}-${m2t(a+s.duration)} · ${PLABEL[s.parity]}`+(st==='parity'?`\n本周是${PL.week.parity==='odd'?'单周':'双周'}，此安排只在${PLABEL[s.parity]}生效`:STATE_TIP[st]?'\n'+STATE_TIP[st]:'');
+   const b=h('div',{class:'slot st-'+st+(ghost?' ghost':'')+(s.id===selId?' sel':'')+(hgt<34?' short':'')+(bad?' bad':''),style:`top:${top}px;height:${hgt}px;--c:${c}`,title:tip},
+    h('div',{class:'t'},((cfg.subjects[s.subject]||{}).icon||'')+' '+(s.subject||'（未填）')),h('div',{class:'m'},s.start+'–'+m2t(a+s.duration)+' · '+s.duration+'′'),
+    s.parity!=='all'&&h('i',{class:'pp '+s.parity},s.parity==='odd'?'单':'双'),!ghost&&h('div',{class:'rz'}));
+   if(ghost)b.onclick=()=>{selId=s.id;render()};else drag(b,s);col.append(b)});
+  cal.append(col)}
  return cal}
-function drag(b,s,col){let mode='',sy=0,sx=0,s0=0,d0=0,wd0=0,moved=false;
- b.onpointerdown=e=>{mode=e.target.classList.contains('rz')?'r':'m';sy=e.clientY;sx=e.clientX;s0=t2m(s.start);d0=s.duration;wd0=s.weekday;moved=false;b.setPointerCapture(e.pointerId);e.stopPropagation()};
- b.onpointermove=e=>{if(!mode)return;const dy=e.clientY-sy;if(Math.abs(dy)>3||Math.abs(e.clientX-sx)>3)moved=true;if(!moved)return;const dm=Math.round(dy/HH*60/5)*5;if(mode==='m'){s.start=m2t(clamp(s0+dm,T0*60,T1*60-5));const cal=b.closest('.cal'),cols=[...cal.querySelectorAll('.col')],hit=cols.find(c=>{const r=c.getBoundingClientRect();return e.clientX>=r.left&&e.clientX<r.right});if(hit)s.weekday=+hit.dataset.wd;}else s.duration=clamp(d0+dm,5,300);b.style.top=((t2m(s.start)-T0*60)/60*HH)+'px';b.style.height=Math.max(16,s.duration/60*HH)+'px'};
+function legend(){return h('div',{class:'legend'},h('span',null,h('i',{style:'background:var(--odd)'}),'单周'),h('span',null,h('i',{style:'background:var(--even)'}),'双周'),h('span',null,h('i',{style:'background:repeating-linear-gradient(135deg,var(--dim) 0 2px,transparent 2px 4px)'}),'斜纹 = 本周不生效（单双周不符 / 已停用）'),h('span',null,'★ 强制启用'),h('span',null,'删除线 = 例外停用'))}
+function drag(b,s){let mode='',sy=0,sx=0,s0=0,d0=0,moved=false;
+ b.onpointerdown=e=>{mode=e.target.classList.contains('rz')?'r':'m';sy=e.clientY;sx=e.clientX;s0=t2m(s.start);d0=s.duration;moved=false;b.setPointerCapture(e.pointerId);e.stopPropagation()};
+ b.onpointermove=e=>{if(!mode)return;const dy=e.clientY-sy;if(Math.abs(dy)>3||Math.abs(e.clientX-sx)>3)moved=true;if(!moved)return;const dm=Math.round(dy/HH*60/5)*5;if(mode==='m'){s.start=m2t(clamp(s0+dm,T0*60,T1*60-5));const cols=[...b.closest('.cal').querySelectorAll('.col')],hit=cols.find(c=>{const r=c.getBoundingClientRect();return e.clientX>=r.left&&e.clientX<r.right});if(hit)s.weekday=+hit.dataset.wd}else s.duration=clamp(d0+dm,5,300);b.style.top=((t2m(s.start)-T0*60)/60*HH)+'px';b.style.height=Math.max(18,s.duration/60*HH)+'px'};
  b.onpointerup=guard(async()=>{if(!mode)return;mode='';if(moved){pushHist();await planWeek();render()}else{selId=s.id;render()}});
  b.ondblclick=e=>e.stopPropagation()}
 function addAt(wd,start,tpl){const doc=PL.doc;if(!wd){wd=((new Date().getDay()+6)%7)+1;const sel=doc.slots.find(s=>s.id===selId);if(sel)wd=sel.weekday}
- if(!start){const last=doc.slots.filter(s=>s.weekday===wd).map(s=>t2m(s.start)+s.duration).sort((a,b)=>b-a)[0];start=m2t(clamp(last?last+10:14*60,T0*60,T1*60-45))}
- const s={id:Math.random().toString(36).slice(2,10),weekday:wd,start,duration:tpl?tpl.duration:45,subject:tpl&&tpl.subject||'',title:'',room:'',keywords:'',parity:tpl?tpl.parity||'all':'all',reminderPlan:tpl?tpl.reminderPlan||'':'',stageTemplate:tpl?tpl.stageTemplate||'':'',enabled:true,skipDates:[],forceDates:[],note:'',kind:tpl?tpl.kind:'周测'};
+ if(!start){const last=doc.slots.filter(s=>s.weekday===wd).map(s=>t2m(s.start)+s.duration).sort((a,b)=>b-a)[0];start=m2t(clamp(last?last+10:14*60,0,24*60-45))}
+ /* 新建时沿用当前周的单双周？不——默认「每周」，由用户明确选择，避免误标 */
+ const s={id:newId(),weekday:wd,start,duration:tpl?tpl.duration:45,subject:tpl&&tpl.subject||'',title:'',room:'',keywords:'',parity:tpl?tpl.parity||'all':'all',reminderPlan:tpl?tpl.reminderPlan||'':'',stageTemplate:tpl?tpl.stageTemplate||'':'',enabled:true,skipDates:[],forceDates:[],note:'',kind:tpl?tpl.kind:'周测'};
  doc.slots.push(s);selId=s.id;pushHist();guard(async()=>{await planWeek();render()})()}
-const weekKeys=w=>w.days.flatMap(d=>d.items.map(i=>d.date+' '+i.start+'-'+i.end+' '+i.subject));
-function changeList(){const now=weekKeys(PL.week),base=PL.base||[],add=now.filter(x=>!base.includes(x)),del=base.filter(x=>!now.includes(x));const box=h('div',{style:'margin-top:.6rem'},h('b',null,'本周变更影响清单'));if(!add.length&&!del.length){box.append(h('p',{class:'mut',style:'margin:.2rem 0'},'与已保存的安排一致'));return box}
+function changeList(){const now=weekKeys(PL.week),base=PL.base||[],add=now.filter(x=>!base.includes(x)),del=base.filter(x=>!now.includes(x));const box=h('div',{class:'sec'},h('b',null,'本周变更影响清单'));if(!add.length&&!del.length){box.append(h('p',{class:'mut',style:'margin:.2rem 0'},'与已保存的安排一致'));return box}
  box.append(h('ul',{style:'margin:.2rem 0'},add.map(x=>h('li',{class:'ok'},'＋ 新增 '+x)),del.map(x=>h('li',{class:'bad'},'－ 取消 '+x))),h('button',{class:'btn sm',onclick:()=>{navigator.clipboard.writeText([...add.map(x=>'新增 '+x),...del.map(x=>'取消 '+x)].join('\n'));toast('已复制变更清单，可用于复核')}},'复制清单（导出复核）'));return box}
-function issues(){const box=h('div',{class:'card',style:'margin-top:1rem'},h('h3',{style:'margin-top:0'},'检查与修正建议'));
- if(!PL.issues.length)box.append(h('p',{class:'ok'},'✓ 没有发现冲突、重复或无法识别的安排。'));
- PL.issues.forEach(i=>box.append(h('div',{class:'issue '+i.level},h('span',null,(i.level==='error'?'✗ ':'! ')+i.message),h('button',{class:'btn sm',onclick:()=>{selId=i.slotId;render()}},'定位'),i.fixKind&&h('button',{class:'btn sm pri',onclick:guard(async()=>{const s=PL.doc.slots.find(x=>x.id===i.slotId);if(!s)return;if(i.fixKind==='delete')PL.doc.slots=PL.doc.slots.filter(x=>x!==s);else if(i.fixKind==='shift')s.start=i.fixArg;else if(i.fixKind==='trim')s.duration=+i.fixArg;pushHist();await planWeek();render()})},{delete:'删除该项',shift:'顺延到 '+i.fixArg,trim:'缩短到午夜前'}[i.fixKind]))));
+const FIXTXT={delete:'删除该项',trim:'缩短到午夜前',dropforce:'移除强制启用',prune:'一键清理'};
+function issues(){const box=h('div',{class:'card',style:'margin-top:1rem'},h('h3',null,'检查与修正建议'));
+ const errs=PL.issues.filter(i=>i.level==='error').length;
+ if(!PL.issues.length)box.append(h('p',{class:'ok',style:'margin:0'},'✓ 没有发现冲突、重复或无法识别的安排。'));
+ else box.append(h('p',{class:'mut',style:'margin:0 0 .4rem'},errs+' 个错误 · '+(PL.issues.length-errs)+' 个提醒（单周与双周的安排互不冲突，已自动区分）'));
+ PL.issues.forEach(i=>box.append(h('div',{class:'issue '+i.level},h('span',null,({error:'✗ ',warn:'! ',info:'ℹ '}[i.level]||'')+i.message),i.slotId&&h('button',{class:'btn sm',onclick:()=>{selId=i.slotId;render()}},'定位'),i.fixKind&&h('button',{class:'btn sm pri',onclick:guard(async()=>{
+  if(i.fixKind==='prune'){const lim=addDays(todayStr(),-(+i.fixArg||30));PL.doc.slots.forEach(x=>{x.skipDates=x.skipDates.filter(d=>d>=lim);x.forceDates=x.forceDates.filter(d=>d>=lim)})}
+  else{const s=PL.doc.slots.find(x=>x.id===i.slotId);if(!s)return;
+   if(i.fixKind==='delete')PL.doc.slots=PL.doc.slots.filter(x=>x!==s);else if(i.fixKind==='shift')s.start=i.fixArg;else if(i.fixKind==='trim')s.duration=+i.fixArg;else if(i.fixKind==='dropforce'){const ds=i.fixArg.split(',');s.forceDates=s.forceDates.filter(d=>!ds.includes(d))}}
+  pushHist();await planWeek();render()})},i.fixKind==='shift'?'顺延到 '+i.fixArg:FIXTXT[i.fixKind]))));
  box.append(changeList());return box}
-function sidePanel(sel){const side=h('div',null);
- const ed=h('div',{class:'card'},h('h3',{style:'margin-top:0'},sel?'编辑槽位':'编辑'));
- if(!sel)ed.append(h('p',{class:'mut'},'点击网格里的色块进行编辑；拖动色块移动，拖动底边调整时长。'),h('button',{class:'btn',onclick:()=>addAt()},'+ 新增槽位'));
+/* 未来几周该安排会不会生效 */
+function occurrences(sel){return (PL.parity.weeks||[]).map(w=>{const date=addDays(w.monday,sel.weekday-1);let st='no';if(sel.skipDates.includes(date))st='skip';else if(sel.forceDates.includes(date))st='force';else if(sel.enabled&&(sel.parity==='all'||sel.parity===w.parity))st='on';return{date,st,parity:w.parity}}).filter(o=>o.date>=addDays(todayStr(),-7))}
+function sidePanel(sel){const side=h('div',{class:'plside'});
+ const ed=h('div',{class:'card'},h('h3',null,sel?'编辑安排':'编辑'));
+ if(!sel)ed.append(h('p',{class:'mut'},'点击网格里的色块进行编辑；拖动色块移动，拖动底边调整时长。'),h('button',{class:'btn',onclick:()=>addAt()},'+ 新增安排'));
  else{const up=()=>{pushHist();guard(async()=>{await planWeek();render()})()},I=(k,t,o={})=>h('input',Object.assign({class:'in',type:t||'text',value:sel[k]??'',onchange:e=>{sel[k]=t==='number'?+e.target.value:e.target.value;up()}},o));
+  const F2=(l,el,full)=>h('div',{class:'fld'+(full?' full':'')},h('label',null,l),el);
   const subs=[...new Set([...Object.keys(cfg.subjects),'语文','数学','英语','物理','化学','生物','政治','历史','地理'])];
-  ed.append(row('科目',I('subject','text',{list:'sl'})),h('datalist',{id:'sl'},subs.map(s=>h('option',{value:s}))),row('名称 / 别名',I('title')),
-   row('星期',h('select',{class:'in',onchange:e=>{sel.weekday=+e.target.value;up()}},[1,2,3,4,5,6,7].map(i=>h('option',{value:i,selected:i===sel.weekday},dayName(i))))),row('开始',I('start','time')),row('时长（分）',I('duration','number',{min:1,max:300})),
-   row('单双周',h('select',{class:'in',onchange:e=>{sel.parity=e.target.value;up()}},[['all','每周'],['odd','仅单周'],['even','仅双周']].map(o=>h('option',{value:o[0],selected:o[0]===sel.parity},o[1])))),
-   row('启用',h('input',{type:'checkbox',checked:sel.enabled,onchange:e=>{sel.enabled=e.target.checked;up()}})),row('考场',I('room')),row('识别关键词',I('keywords',null,{placeholder:'分号分隔，可选'})),
-   row('提醒方案',h('select',{class:'in',onchange:e=>{sel.reminderPlan=e.target.value;up()}},[h('option',{value:''},'默认'),...Object.keys(cfg.alerts.plans).map(k=>h('option',{value:k,selected:k===sel.reminderPlan},k))])),
-   row('答题阶段模板',h('select',{class:'in',onchange:e=>{sel.stageTemplate=e.target.value;up()}},[h('option',{value:''},'无'),...Object.keys(cfg.flow.stages).map(k=>h('option',{value:k,selected:k===sel.stageTemplate},k))])),
-   row('备注',I('note')));
-  const ex=h('div',null,h('b',null,'例外日期'),h('p',{class:'mut',style:'margin:.2rem 0'},'停用：该日不考（调休 / 运动会）；强制启用：该日必考。'));
+  const seg=h('div',{class:'seg'},['all','odd','even'].map(k=>h('button',{'data-k':k,class:sel.parity===k?'on':'',onclick:()=>{sel.parity=k;up()}},PLABEL[k])));
+  ed.append(h('div',{class:'fgrid'},
+   F2('科目',I('subject','text',{list:'sl'})),h('datalist',{id:'sl'},subs.map(s=>h('option',{value:s}))),F2('名称 / 别名',I('title')),
+   F2('星期',h('select',{class:'in',onchange:e=>{sel.weekday=+e.target.value;up()}},[1,2,3,4,5,6,7].map(i=>h('option',{value:i,selected:i===sel.weekday},dayName(i))))),F2('开始',I('start','time')),
+   F2('时长（分钟）',I('duration','number',{min:1,max:300})),F2('考场',I('room')),
+   F2('单双周',seg,true)));
+  /* 生效预览 */
+  const oc=occurrences(sel);ed.append(h('div',{class:'occ',title:'未来几周这个安排是否会生效'},oc.map(o=>h('i',{class:o.st,title:o.date+(o.st==='on'?' 生效':o.st==='force'?' 强制启用':o.st==='skip'?' 例外停用':' 不生效')},o.date.slice(5)))));
+  if(!PL.parity.current.reliable&&sel.parity!=='all')ed.append(h('div',{class:'pwarn',style:'margin-top:.5rem'},h('span',null,'⚠'),h('span',null,'单双周基准尚未校准，上面的生效日期仅供参考。')));
+  ed.append(h('div',{class:'row',style:'margin-top:.7rem'},h('label',{style:'flex-basis:auto'},'启用'),h('input',{type:'checkbox',checked:sel.enabled,onchange:e=>{sel.enabled=e.target.checked;up()}})));
+  const ex=h('div',{class:'sec'},h('b',null,'例外日期'),h('p',{class:'mut',style:'margin:.2rem 0'},'停用：该日不考（调休 / 运动会）；强制启用：该日必考，不受星期与单双周限制。'));
   sel.skipDates.forEach(d=>ex.append(h('span',{class:'chip'},'停用 '+d,h('a',{style:'cursor:pointer',onclick:()=>{sel.skipDates=sel.skipDates.filter(x=>x!==d);up()}},'✕'))));sel.forceDates.forEach(d=>ex.append(h('span',{class:'chip on'},'强制 '+d,h('a',{style:'cursor:pointer',onclick:()=>{sel.forceDates=sel.forceDates.filter(x=>x!==d);up()}},'✕'))));
   const dt=h('input',{type:'date',class:'in',value:(PL.week.days[sel.weekday-1]||{}).date});ex.append(h('div',{class:'row'},dt,h('button',{class:'btn sm',onclick:()=>{if(dt.value&&!sel.skipDates.includes(dt.value)){sel.skipDates.push(dt.value);sel.forceDates=sel.forceDates.filter(x=>x!==dt.value);up()}}},'停用该日'),h('button',{class:'btn sm',onclick:()=>{if(dt.value&&!sel.forceDates.includes(dt.value)){sel.forceDates.push(dt.value);sel.skipDates=sel.skipDates.filter(x=>x!==dt.value);up()}}},'强制启用')));ed.append(ex);
-  const cp=h('div',{class:'row'},h('b',null,'复制到：'),[1,2,3,4,5,6,7].filter(i=>i!==sel.weekday).map(i=>h('button',{class:'btn sm',onclick:()=>{PL.doc.slots.push({...JSON.parse(JSON.stringify(sel)),id:Math.random().toString(36).slice(2,10),weekday:i});up()}},dayName(i))),h('button',{class:'btn sm',onclick:()=>{const c={...JSON.parse(JSON.stringify(sel)),id:Math.random().toString(36).slice(2,10),start:m2t(t2m(sel.start)+sel.duration+10)};PL.doc.slots.push(c);selId=c.id;up()}},'下一节'),h('button',{class:'btn sm',onclick:()=>{const d=PL.week.days[sel.weekday-1].date,n=new Date(d);n.setDate(n.getDate()+7);const c={...JSON.parse(JSON.stringify(sel)),id:Math.random().toString(36).slice(2,10),enabled:false,skipDates:[],forceDates:[n.toISOString().slice(0,10)],note:'下周单次'};PL.doc.slots.push(c);selId=c.id;up()}},'下一周（单次）'));
-  ed.append(cp,h('div',{class:'row'},h('button',{class:'btn',onclick:()=>{PL.doc.templates.push({name:(sel.subject||'周测')+' '+sel.duration+' 分钟',subject:sel.subject,duration:sel.duration,kind:sel.kind,parity:sel.parity,reminderPlan:sel.reminderPlan,stageTemplate:sel.stageTemplate,favorite:true});up()}},'☆ 存为模板'),h('button',{class:'btn dng',onclick:()=>{PL.doc.slots=PL.doc.slots.filter(x=>x!==sel);selId='';up()}},'删除')))}
+  /* 复制 */
+  const cp=h('div',{class:'sec'},h('b',null,'复制'),h('div',{class:'row',style:'margin:.4rem 0'},
+   sel.parity==='all'?h('button',{class:'btn sm',title:'把「每周」拆成单周、双周两条，方便之后分别调整',onclick:()=>{sel.parity='odd';const c=clone(sel);c.id=newId();c.parity='even';PL.doc.slots.push(c);up()}},'拆成 单周 + 双周'):h('button',{class:'btn sm',title:'同一时间在另一种周型再安排一条',onclick:()=>{const c=clone(sel);c.id=newId();c.parity=POPP[sel.parity];c.skipDates=[];c.forceDates=[];PL.doc.slots.push(c);selId=c.id;up()}},'复制为'+PLABEL[POPP[sel.parity]]),
+   h('button',{class:'btn sm',onclick:()=>{const c=clone(sel);c.id=newId();c.start=m2t(Math.min(t2m(sel.start)+sel.duration+10,23*60+55));PL.doc.slots.push(c);selId=c.id;up()}},'下一节'),
+   h('button',{class:'btn sm',title:'下周同一天单次加考（不影响长期安排）',onclick:()=>{const d=PL.week.days[sel.weekday-1].date,c=clone(sel);Object.assign(c,{id:newId(),enabled:false,skipDates:[],forceDates:[addDays(d,7)],note:'下周单次'});PL.doc.slots.push(c);selId=c.id;up()}},'下周单次')),
+   h('div',{class:'row',style:'margin:0'},h('small',{class:'mut'},'复制到：'),[1,2,3,4,5,6,7].filter(i=>i!==sel.weekday).map(i=>h('button',{class:'btn sm',onclick:()=>{const c=clone(sel);c.id=newId();c.weekday=i;PL.doc.slots.push(c);up()}},dayName(i)))));
+  ed.append(cp);
+  ed.append(h('details',{class:'adv'},h('summary',null,'高级：关键词、提醒方案、阶段模板、备注'),h('div',{class:'fgrid'},
+   F2('识别关键词',I('keywords',null,{placeholder:'分号分隔，可选'}),true),
+   F2('提醒方案',h('select',{class:'in',onchange:e=>{sel.reminderPlan=e.target.value;up()}},[h('option',{value:''},'默认'),...Object.keys(cfg.alerts.plans).map(k=>h('option',{value:k,selected:k===sel.reminderPlan},k))])),
+   F2('答题阶段模板',h('select',{class:'in',onchange:e=>{sel.stageTemplate=e.target.value;up()}},[h('option',{value:''},'无'),...Object.keys(cfg.flow.stages).map(k=>h('option',{value:k,selected:k===sel.stageTemplate},k))])),
+   F2('备注',I('note'),true))));
+  ed.append(h('div',{class:'row',style:'margin-top:1rem'},h('button',{class:'btn',onclick:()=>{PL.doc.templates.push({name:(sel.subject||'周测')+' '+sel.duration+' 分钟'+(sel.parity!=='all'?' · '+PLABEL[sel.parity]:''),subject:sel.subject,duration:sel.duration,kind:sel.kind,parity:sel.parity,reminderPlan:sel.reminderPlan,stageTemplate:sel.stageTemplate,favorite:true});up()}},'☆ 存为模板'),h('button',{class:'btn dng',onclick:()=>{PL.doc.slots=PL.doc.slots.filter(x=>x!==sel);selId='';up()}},'删除')))}
  side.append(ed);
  /* 当日时间轴 + 看板预览 */
  const sd=sel?sel.weekday:((new Date().getDay()+6)%7)+1,day=PL.week.days[sd-1];
  const tl=h('div',{class:'tl'});day.items.forEach(i=>{const a=t2m(i.start),b=t2m(i.end);tl.append(h('i',{style:`left:${(a-T0*60)/((T1-T0)*60)*100}%;width:${(b-a)/((T1-T0)*60)*100}%;background:${colorOf(i.subject)}`,title:i.subject+' '+i.start+'-'+i.end},i.subject))});
  previewSubject=sel?sel.subject:previewSubject;
- side.append(h('div',{class:'card'},h('h3',{style:'margin-top:0'},dayName(sd)+'时间轴（'+day.parityText+'）'),tl,h('p',{class:'mut',style:'margin:0'},day.items.length+' 场实际生效 · '+day.skipped.length+' 场被例外停用'),Preview()));
+ side.append(h('div',{class:'card'},h('h3',null,dayName(sd)+' 时间轴 · '+day.parityText),tl,h('p',{class:'mut',style:'margin:0 0 .6rem'},day.items.length+' 场实际生效 · '+day.skipped.length+' 场被例外停用'),Preview()));
  /* 关键词 / 全局 */
- side.append(h('div',{class:'card'},h('h3',{style:'margin-top:0'},'全局识别'),row('课表识别关键词',h('input',{class:'in',value:PL.keywords,onchange:e=>{PL.keywords=e.target.value;planDirty=true;$('#dirty').textContent='● 周计划未保存'}})),h('p',{class:'mut'},'课表里科目名包含关键词的课也会被识别为周测（与周计划并存，重复自动去重）。')));
+ side.append(h('div',{class:'card'},h('h3',null,'全局识别'),row('课表识别关键词',h('input',{class:'in',value:PL.keywords,onchange:e=>{PL.keywords=e.target.value;markDirty()}})),h('p',{class:'mut',style:'margin:.2rem 0 0'},'课表里科目名包含关键词的课也会被识别为周测（与周计划并存，重复自动去重）。')));
  return side}
 async function savePlan(){await apost('/api/planner',{action:'save',doc:PL.doc,keywords:PL.keywords,date:monday});planDirty=false;$('#dirty').textContent='';toast('✓ 周计划已保存并立即应用');PL._ok=0;render()}
 function openImport(){const d=h('dialog');let rows=[];const ta=h('textarea',{class:'in',rows:7,style:'width:100%',placeholder:'粘贴 CSV / Excel 复制的表格 / 自由文本，例如：\n周三 14:00-14:45 数学 @A302\n周五,15:30,30,英语'}),out=h('div');
  const file=h('input',{type:'file',accept:'.csv,.txt,.tsv',onchange:async e=>{const f=e.target.files[0];if(f)ta.value=await f.text()}});
- const prev=guard(async()=>{const j=await apost('/api/planner',{action:'import-preview',text:ta.value});rows=j.rows;out.innerHTML='';out.append(h('table',null,h('tr',null,['行','状态','说明','内容'].map(x=>h('th',null,x))),rows.map(r=>h('tr',null,h('td',null,r.line),h('td',{class:r.status==='ok'?'ok':r.status==='skip'?'warn':'bad'},{ok:'可导入',skip:'跳过',error:'错误'}[r.status]),h('td',null,r.message),h('td',null,r.slot?`${dayName(r.slot.weekday)} ${r.slot.start} ${r.slot.duration}′ ${r.slot.subject}`:'')))),h('p',null,'将导入 '+rows.filter(r=>r.status==='ok').length+' 条'))});
+ const prev=guard(async()=>{const j=await apost('/api/planner',{action:'import-preview',text:ta.value});rows=j.rows;out.innerHTML='';out.append(h('table',null,h('tr',null,['行','状态','说明','内容'].map(x=>h('th',null,x))),rows.map(r=>h('tr',null,h('td',null,r.line),h('td',{class:r.status==='ok'?'ok':r.status==='skip'?'warn':'bad'},{ok:'可导入',skip:'跳过',error:'错误'}[r.status]),h('td',null,r.message),h('td',null,r.slot?`${dayName(r.slot.weekday)} ${r.slot.start} ${r.slot.duration}′ ${r.slot.subject}${r.slot.parity&&r.slot.parity!=='all'?' · '+PLABEL[r.slot.parity]:''}`:'')))),h('p',null,'将导入 '+rows.filter(r=>r.status==='ok').length+' 条'))});
  d.append(h('h2',null,'导入周测计划'),h('div',{class:'row'},file,h('a',{class:'btn sm',href:'/api/planner/csv?kind=template'},'下载 CSV 模板')),ta,h('div',{class:'row'},h('button',{class:'btn',onclick:prev},'预览'),h('button',{class:'btn pri',onclick:guard(async()=>{const mode=confirm('导入方式：确定=合并到现有计划，取消=替换全部')?'merge':'replace';const j=await apost('/api/planner',{action:'import-apply',text:ta.value,mode});toast('已导入 '+j.imported+' 条');d.close();PL=null;render()})},'导入'),h('button',{class:'btn',onclick:()=>d.close()},'关闭')),out);document.body.append(d);d.showModal();d.onclose=()=>d.remove()}
 addEventListener('beforeunload',e=>{if(planDirty){e.preventDefault();e.returnValue=''}});
 /* ---------- 看板设计 ---------- */
@@ -332,11 +551,12 @@ TABS_FN.class=async m=>{await loadSettings();
   card('班级文化','',F('班级标识（顶部状态栏）','className','text'),F('励志语 / 班级格言（空闲页轮播）','cls.quotes','lines'),h('h3',null,'倒计时'),countdowns()),
   card('氛围效果','',F('呼吸辉光','cls.glow','bool'),F('微纹理','cls.texture','bool'),F('季节 / 学期节点装饰','cls.season','bool'),F('考后鼓励卡与放松提示','cls.after','bool'))),
   h('div',null,card('班级活动 / 纪念日彩蛋页','仅在空闲页当天显示，可“今天不再显示”。',events()),card('预览','',Preview()))))};
-function countdowns(){const box=h('div');cfg.cls.countdowns.forEach((c,i)=>box.append(h('div',{class:'row'},h('input',{class:'in',value:c.name,oninput:e=>{c.name=e.target.value;changed()}}),h('input',{class:'in',type:'date',value:c.date,oninput:e=>{c.date=e.target.value;changed()}}),h('button',{class:'btn sm dng',onclick:()=>{cfg.cls.countdowns.splice(i,1);changed();render()}},'✕'))));box.append(h('button',{class:'btn sm',onclick:()=>{cfg.cls.countdowns.push({name:'期中考试',date:new Date(Date.now()+30*864e5).toISOString().slice(0,10)});changed();render()}},'+ 倒计时（百日 / 大考）'));return box}
-function events(){const box=h('div');cfg.cls.events.forEach((c,i)=>box.append(h('div',{class:'card',style:'background:var(--panel2)'},h('div',{class:'row'},h('input',{class:'in',type:'date',value:c.date,oninput:e=>{c.date=e.target.value;changed()}}),h('input',{class:'in grow',value:c.title,placeholder:'标题',oninput:e=>{c.title=e.target.value;changed()}}),h('button',{class:'btn sm dng',onclick:()=>{cfg.cls.events.splice(i,1);changed();render()}},'✕')),h('textarea',{class:'in',style:'width:100%',oninput:e=>{c.text=e.target.value;changed()}},c.text||''))));box.append(h('button',{class:'btn sm',onclick:()=>{cfg.cls.events.push({date:new Date().toISOString().slice(0,10),title:'班级纪念日',text:'**今天是我们的日子**\n- 写下一句祝福'});changed();render()}},'+ 活动'));return box}
+function countdowns(){const box=h('div');cfg.cls.countdowns.forEach((c,i)=>box.append(h('div',{class:'row'},h('input',{class:'in',value:c.name,oninput:e=>{c.name=e.target.value;changed()}}),h('input',{class:'in',type:'date',value:c.date,oninput:e=>{c.date=e.target.value;changed()}}),h('button',{class:'btn sm dng',onclick:()=>{cfg.cls.countdowns.splice(i,1);changed();render()}},'✕'))));box.append(h('button',{class:'btn sm',onclick:()=>{cfg.cls.countdowns.push({name:'期中考试',date:ymd(new Date(Date.now()+30*864e5))});changed();render()}},'+ 倒计时（百日 / 大考）'));return box}
+function events(){const box=h('div');cfg.cls.events.forEach((c,i)=>box.append(h('div',{class:'card',style:'background:var(--panel2)'},h('div',{class:'row'},h('input',{class:'in',type:'date',value:c.date,oninput:e=>{c.date=e.target.value;changed()}}),h('input',{class:'in grow',value:c.title,placeholder:'标题',oninput:e=>{c.title=e.target.value;changed()}}),h('button',{class:'btn sm dng',onclick:()=>{cfg.cls.events.splice(i,1);changed();render()}},'✕')),h('textarea',{class:'in',style:'width:100%',oninput:e=>{c.text=e.target.value;changed()}},c.text||''))));box.append(h('button',{class:'btn sm',onclick:()=>{cfg.cls.events.push({date:todayStr(),title:'班级纪念日',text:'**今天是我们的日子**\n- 写下一句祝福'});changed();render()}},'+ 活动'));return box}
 /* ---------- 启动 ---------- */
-async function load(){try{const c=await api('/api/v14/config');cfg=merge(DEF,c)}catch(e){}try{await loadSettings();if(SET.ClassName&&!cfg.className)cfg.className=SET.ClassName}catch(e){}renderNav();render()}
-$('#themeB').onclick=()=>{const b=document.body;b.dataset.t=b.dataset.t==='dark'?'light':'dark'};
+async function load(){try{const c=await api('/api/v14/config');cfg=merge(DEF,c)}catch(e){}try{await loadSettings();if(SET.ClassName&&!cfg.className)cfg.className=SET.ClassName}catch(e){}renderNav();render();refreshTop()}
+const savedTheme=localStorage.getItem('examStudioTheme')||(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark');document.body.dataset.t=savedTheme;
+$('#themeB').onclick=()=>{const b=document.body;b.dataset.t=b.dataset.t==='dark'?'light':'dark';localStorage.setItem('examStudioTheme',b.dataset.t)};
 load();
 </script>
 </body>

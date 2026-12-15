@@ -14,6 +14,12 @@
 
 
 
+## v1.4.1：工作室界面重设计 · 单双周重做
+
+- 可视化工作室全面换新：深 / 浅色主题、分组侧栏、更清晰的周计划网格与编辑面板。
+- **单双周重做**：修复「跟随 ClassIsland 永远判成双周」等 9 处问题；新增单双周面板（当前周次与依据、前后 10 周、一键校准、整体互换）与更完整的冲突检查。
+- 详见 [`CHANGELOG.md`](CHANGELOG.md)。预览工具：`node tools/studio-preview/build-demo.mjs`；自检：`dotnet run --project tests/ParityTests`。
+
 ## v1.4 新增（按 `Future/done-Future-v1.3.md` 全面升级，共 80 项，无挑选）
 
 > 入口：设置页「📅 每周周测（可视化）」或看板菜单「打开可视化工作室」，也可直接访问 `http://127.0.0.1:端口/studio`（仅本机）。

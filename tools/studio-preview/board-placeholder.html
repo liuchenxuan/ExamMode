@@ -1,0 +1,10 @@
+<!doctype html><meta charset="utf-8"><style>
+html,body{margin:0;width:1600px;height:900px;background:radial-gradient(60% 80% at 20% 0%,#16352a,#07110d);color:#eef6f1;font:32px/1.4 "Segoe UI","Microsoft YaHei UI",sans-serif;overflow:hidden}
+.top{display:flex;gap:24px;align-items:center;padding:34px 56px;font-size:26px;color:#9fb8ac}.top b{color:#eef6f1}.pill{border:1px solid #ffffff30;border-radius:99px;padding:2px 22px;font-size:22px}
+.c{position:absolute;left:0;right:0;top:230px;text-align:center}.s{font-size:44px;color:#9fb8ac;letter-spacing:.2em}.t{font-size:260px;font-weight:300;letter-spacing:.02em;font-variant-numeric:tabular-nums;line-height:1.1}
+.bar{position:absolute;left:120px;right:120px;bottom:150px;height:26px;border-radius:99px;background:#ffffff14;overflow:hidden}.bar i{display:block;height:100%;width:var(--p,38%);background:linear-gradient(90deg,#34d399,#d9ff73);border-radius:99px}
+.f{position:absolute;left:120px;right:120px;bottom:90px;display:flex;justify-content:space-between;color:#9fb8ac;font-size:26px}
+</style><div class="top"><b id="k">考试进行中</b><span class="pill">示意预览</span><span>高二(3)班 · 数学周测</span></div>
+<div class="c"><div class="s" id="s">数 学</div><div class="t" id="t">26:48</div></div>
+<div class="bar"><i id="b"></i></div><div class="f"><span>14:00 开考</span><span>已用 38%</span><span>14:45 结束</span></div>
+<script>addEventListener('message',e=>{const d=e.data||{};if(d.type==='v14preview'){const m={armed:['距离考试开始','05:00','12%'],running:['考试进行中','26:48','38%'],warn:['剩余时间不多','09:58','78%'],danger:['即将结束','00:58','98%'],paused:['考试已暂停','26:48','38%'],cooldown:['考试已结束','00:00','100%'],idle:['空闲','—','0%']}[d.kind]||[];if(m[0]){k.textContent=m[0];t.textContent=m[1];document.documentElement.style.setProperty('--p',m[2])}if(d.subject)s.textContent=d.subject}})</script>

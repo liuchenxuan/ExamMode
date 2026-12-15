@@ -7,35 +7,87 @@ using ExamMode.Models;
 
 namespace ExamMode.Services;
 
+public sealed record ParityInfo(string Parity, string Source, string SourceText, int? WeekNo, bool Reliable, string Note);
+
 public class ExamScanner(ILessonsService lessons, IProfileService profile, SettingsStore store)
 {
-    /// <summary>计算指定日期的单双周（"odd" / "even"）。优先读取 ClassIsland 多周轮换，失败或自定义时按基准日 / ISO 周计算。</summary>
-    public virtual string GetWeekParity(DateTime date)
+    // ───────────────────────── 单双周 ─────────────────────────
+
+    /// <summary>计算指定日期的单双周（"odd" / "even"）。详见 <see cref="GetParityInfo"/>。</summary>
+    public string GetWeekParity(DateTime date) => GetParityInfo(date).Parity;
+
+    public string GetWeekParityText(DateTime date) => GetWeekParity(date) == "odd" ? "单周" : "双周";
+
+    public static DateTime MondayOf(DateTime d) => d.Date.AddDays(-(((int)d.DayOfWeek + 6) % 7));
+
+    private static bool TryParseDate(string? text, out DateTime date)
+    {
+        date = default;
+        if (string.IsNullOrWhiteSpace(text)) return false;
+        return DateTime.TryParseExact(text.Trim(), "yyyy-M-d", CultureInfo.InvariantCulture, DateTimeStyles.None, out date)
+               || DateTime.TryParse(text.Trim(), CultureInfo.InvariantCulture, DateTimeStyles.None, out date);
+    }
+
+    /// <summary>
+    /// ClassIsland 的 <c>GetCyclePositionsByDate</c> 返回「以周期长度为下标」的集合：[0]、[1] 恒为 -1 占位，
+    /// [2] 才是两周轮换的位置（1 起算，1 = 第一周 = 单周，2 = 双周）。旧实现读取 [0] 导致永远判为双周。
+    /// </summary>
+    private static int? TwoWeekPosition(System.Collections.Generic.IList<int>? p)
+    {
+        if (p is null) return null;
+        if (p.Count > 2 && p[2] is 1 or 2) return p[2];
+        if (p.Count > 0 && p[0] is 1 or 2) return p[0]; // 兼容更早版本的返回形式
+        return null;
+    }
+
+    /// <summary>
+    /// 计算某天所在周的单双周，并说明依据。顺序：ClassIsland 多周轮换 → 自定义基准日 / 学期开始日 → 内置连续周次。
+    /// 单周 = 基准周（第 1 周）。周次（第几周）只在能确定起点时给出。
+    /// </summary>
+    public virtual ParityInfo GetParityInfo(DateTime date)
     {
         var s = store.Settings;
+        var curMonday = MondayOf(date);
+        var note = "";
+
+        int? WeekNoFrom(DateTime start)
+        {
+            var n = (int)Math.Floor((curMonday - MondayOf(start)).TotalDays / 7.0) + 1;
+            return n >= 1 ? n : null;
+        }
+
+        TryParseDate(s.SemesterStart, out var semester);
+        var hasSemester = semester != default;
+
         if (s.WeekParitySource == "classisland")
         {
             try
             {
-                var positions = lessons.GetCyclePositionsByDate(date);
-                if (positions is { Count: > 0 })
-                    return positions[0] % 2 == 1 ? "odd" : "even";
+                var pos = TwoWeekPosition(lessons.GetCyclePositionsByDate(date));
+                if (pos is { } v)
+                    return new ParityInfo(v == 1 ? "odd" : "even", "classisland", "ClassIsland 多周轮换（两周）", hasSemester ? WeekNoFrom(semester) : null, true, "");
+                note = "无法从 ClassIsland 读取两周轮换位置，已改用基准日计算。";
             }
-            catch { /* fallback */ }
+            catch { note = "读取 ClassIsland 多周轮换失败，已改用基准日计算。"; }
         }
-        var baseText = !string.IsNullOrWhiteSpace(s.WeekParityBaseDate) ? s.WeekParityBaseDate : s.SemesterStart;
-        if (DateTime.TryParse(baseText, CultureInfo.InvariantCulture, DateTimeStyles.None, out var baseDate))
-        {
-            var baseMonday = baseDate.Date.AddDays(-(((int)baseDate.DayOfWeek + 6) % 7));
-            var curMonday = date.Date.AddDays(-(((int)date.DayOfWeek + 6) % 7));
-            var weeks = (int)Math.Floor((curMonday - baseMonday).TotalDays / 7.0);
-            return ((weeks % 2) + 2) % 2 == 0 ? "odd" : "even";
-        }
-        var iso = ISOWeek.GetWeekOfYear(date);
-        return iso % 2 == 1 ? "odd" : "even";
-    }
 
-    public string GetWeekParityText(DateTime date) => GetWeekParity(date) == "odd" ? "单周" : "双周";
+        var hasBase = TryParseDate(s.WeekParityBaseDate, out var baseDate);
+        if (hasBase || hasSemester)
+        {
+            var origin = hasBase ? baseDate : semester;
+            var weeks = (int)Math.Floor((curMonday - MondayOf(origin)).TotalDays / 7.0);
+            var odd = ((weeks % 2) + 2) % 2 == 0;
+            return new ParityInfo(odd ? "odd" : "even", hasBase ? "custom" : "semester",
+                hasBase ? $"自定义基准日 {origin:yyyy-MM-dd}（该周 = 单周）" : $"学期开始日 {origin:yyyy-MM-dd}（该周 = 单周）",
+                WeekNoFrom(hasSemester ? semester : origin), true, note); // 周次优先按学期开始日计数，单双周按基准日判定
+        }
+
+        // 都没有设置：使用与年份无关的连续周次（旧版用 ISO 周号，遇到 53 周的年份会连续两周同为单周）。
+        var epoch = new DateTime(2001, 1, 1); // 周一
+        var w = (int)Math.Floor((curMonday - epoch).TotalDays / 7.0);
+        return new ParityInfo(((w % 2) + 2) % 2 == 0 ? "odd" : "even", "default", "未设置基准日（按默认连续周次推算，可能与学校实际不符）", null, false,
+            note.Length > 0 ? note + " 且未设置基准日。" : "尚未设置基准日，请在「单双周」面板里点击「本周是单周 / 双周」校准。");
+    }
 
     /// <summary>读取指定日期的全部考试：课表识别 + 手动考试计划，已应用星期、单双周、排除词、最短时长、别名与课表拆分。</summary>
     public IReadOnlyList<ExamDefinition> Scan(DateTime date)

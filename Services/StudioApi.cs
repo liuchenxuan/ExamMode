@@ -175,7 +175,8 @@ public sealed class StudioApi(SettingsStore store, ExamScanner scanner, ExamJour
                 var date = q.TryGetValue("date", out var d) && DateTime.TryParse(d, out var dt) ? dt : DateTime.Now;
                 return ApiResult.Json(new
                 {
-                    doc, issues = WeeklyPlanner.Validate(doc, s.ConflictMinGapMinutes), week = WeeklyPlanner.WeekView(doc, date, scanner.GetWeekParity),
+                    doc, issues = WeeklyPlanner.Validate(doc, s.ConflictMinGapMinutes, scanner.GetWeekParity),
+                    week = WeeklyPlanner.WeekView(doc, date, scanner.GetParityInfo), parity = ParityPanel(date),
                     migrated = s.PlannerMigrated, hasBackup = !string.IsNullOrWhiteSpace(s.WeeklyPlanBackup),
                     legacyLines = Parsing.Lines(s.ManualExams).Length, parityMode = s.WeekParityMode, keywords = s.Keywords,
                     migrationPreview = s.PlannerMigrated ? null : WeeklyPlanner.Migrate(s, false)
@@ -184,7 +185,12 @@ public sealed class StudioApi(SettingsStore store, ExamScanner scanner, ExamJour
             case "/api/planner/week":
             {
                 var date = q.TryGetValue("date", out var d) && DateTime.TryParse(d, out var dt) ? dt : DateTime.Now;
-                return ApiResult.Json(WeeklyPlanner.WeekView(WeeklyPlanner.Load(s), date, scanner.GetWeekParity));
+                return ApiResult.Json(WeeklyPlanner.WeekView(WeeklyPlanner.Load(s), date, scanner.GetParityInfo));
+            }
+            case "/api/planner/parity":
+            {
+                var date = q.TryGetValue("date", out var d) && DateTime.TryParse(d, out var dt) ? dt : DateTime.Now;
+                return ApiResult.Json(ParityPanel(date));
             }
             case "/api/planner/csv":
                 return q.GetValueOrDefault("kind") == "template"
@@ -267,8 +273,8 @@ public sealed class StudioApi(SettingsStore store, ExamScanner scanner, ExamJour
                     {
                         var plan = JsonSerializer.Deserialize<WeeklyPlanDoc>(root.GetProperty("doc").GetRawText(), WeeklyPlanner.Json) ?? new WeeklyPlanDoc();
                         WeeklyPlanner.Normalize(plan);
-                        var week = WeeklyPlanner.WeekView(plan, DateTime.TryParse(Str("date"), out var dt) ? dt : DateTime.Now, scanner.GetWeekParity);
-                        var issues = WeeklyPlanner.Validate(plan, s.ConflictMinGapMinutes);
+                        var week = WeeklyPlanner.WeekView(plan, DateTime.TryParse(Str("date"), out var dt) ? dt : DateTime.Now, scanner.GetParityInfo);
+                        var issues = WeeklyPlanner.Validate(plan, s.ConflictMinGapMinutes, scanner.GetWeekParity);
                         if (Str("action") == "save")
                         {
                             WeeklyPlanner.Save(s, plan);
@@ -277,18 +283,62 @@ public sealed class StudioApi(SettingsStore store, ExamScanner scanner, ExamJour
                             audit.Write(actor, "保存每周周测计划", $"{plan.Slots.Count} 个槽位");
                             engine?.TriggerScheduleReload("周计划已更新");
                         }
-                        return ApiResult.Json(new { ok = true, week, issues });
+                        return ApiResult.Json(new { ok = true, week, issues, parity = ParityPanel(DateTime.TryParse(Str("date"), out var pdt) ? pdt : DateTime.Now) });
                     }
                     case "from-lessons":
                     {
-                        var monday = (DateTime.TryParse(Str("date"), out var md) ? md : DateTime.Now).Date;
-                        monday = monday.AddDays(-(((int)monday.DayOfWeek + 6) % 7));
+                        // 复制课表里的周测：同时扫描「本周」与「下一周」。两周都有 → 每周；只有其中一周有 → 标注对应的单 / 双周，
+                        // 避免把单周才上的周测误复制成「每周」。
+                        var monday = ExamScanner.MondayOf(DateTime.TryParse(Str("date"), out var md) ? md : DateTime.Now);
                         var list = new List<WeekSlot>();
+                        var weekA = scanner.GetWeekParity(monday);
+                        var weekB = scanner.GetWeekParity(monday.AddDays(7));
                         for (var i = 0; i < 7; i++)
-                            foreach (var x in scanner.Scan(monday.AddDays(i)).Where(x => !x.IsManual))
-                                if (!list.Any(l => l.Weekday == i + 1 && l.Start == x.Start.ToString("HH:mm") && l.Subject == x.Subject))
-                                    list.Add(new WeekSlot { Weekday = i + 1, Start = x.Start.ToString("HH:mm"), Duration = Math.Max(1, (int)(x.End - x.Start).TotalMinutes), Subject = x.Subject, Room = x.Room, Note = "由课表复制" });
+                        {
+                            var a1 = scanner.Scan(monday.AddDays(i)).Where(x => !x.IsManual).ToList();
+                            var b1 = scanner.Scan(monday.AddDays(i + 7)).Where(x => !x.IsManual).ToList();
+                            bool Has(List<ExamDefinition> l, ExamDefinition x) => l.Any(y => y.Start.ToString("HH:mm") == x.Start.ToString("HH:mm") && y.Subject == x.Subject);
+                            void Add(ExamDefinition x, string parity)
+                            {
+                                var start = x.Start.ToString("HH:mm");
+                                if (list.Any(l => l.Weekday == i + 1 && l.Start == start && l.Subject == x.Subject && l.Parity == parity)) return;
+                                list.Add(new WeekSlot { Weekday = i + 1, Start = start, Duration = Math.Max(1, (int)(x.End - x.Start).TotalMinutes), Subject = x.Subject, Room = x.Room, Parity = parity, Note = "由课表复制" });
+                            }
+                            foreach (var x in a1) Add(x, weekA == weekB || Has(b1, x) ? "all" : weekA);
+                            foreach (var x in b1) if (!Has(a1, x)) Add(x, weekA == weekB ? "all" : weekB);
+                        }
                         return ApiResult.Json(new { ok = true, slots = list });
+                    }
+                    case "parity-config":
+                    {
+                        // 单双周设置：来源 / 基准日 / 全局筛选；或者「本周是单周 / 双周」一键校准。
+                        var anchor = DateTime.TryParse(Str("date"), out var pd) ? pd : DateTime.Now;
+                        var mondayOfAnchor = ExamScanner.MondayOf(anchor);
+                        var calibrate = Str("calibrate");
+                        var summary = new List<string>();
+                        if (calibrate is "odd" or "even")
+                        {
+                            // 基准日 = 某个「单周」的周一。校准为单周 → 当前周一；校准为双周 → 上一周的周一。
+                            s.WeekParitySource = "custom";
+                            s.WeekParityBaseDate = (calibrate == "odd" ? mondayOfAnchor : mondayOfAnchor.AddDays(-7)).ToString("yyyy-MM-dd");
+                            summary.Add($"{mondayOfAnchor:MM-dd} 起的一周校准为{(calibrate == "odd" ? "单周" : "双周")}");
+                        }
+                        if (root.TryGetProperty("source", out var so) && so.ValueKind == JsonValueKind.String && so.GetString() is "classisland" or "custom")
+                        { s.WeekParitySource = so.GetString()!; summary.Add("来源：" + s.WeekParitySource); }
+                        if (root.TryGetProperty("baseDate", out var bd) && bd.ValueKind == JsonValueKind.String)
+                        {
+                            var text = (bd.GetString() ?? "").Trim();
+                            if (text.Length > 0 && !DateTime.TryParse(text, out _)) return ApiResult.Err("基准日期格式应为 yyyy-MM-dd");
+                            s.WeekParityBaseDate = text.Length == 0 ? "" : DateTime.Parse(text).ToString("yyyy-MM-dd");
+                            summary.Add("基准日：" + (s.WeekParityBaseDate.Length == 0 ? "（空）" : s.WeekParityBaseDate));
+                        }
+                        if (root.TryGetProperty("mode", out var mo) && mo.ValueKind == JsonValueKind.String && mo.GetString() is "all" or "odd" or "even")
+                        { s.WeekParityMode = mo.GetString()!; summary.Add("课表识别筛选：" + s.WeekParityMode); }
+                        store.Flush("更新单双周设置");
+                        audit.Write(actor, "更新单双周设置", string.Join("；", summary));
+                        engine?.TriggerScheduleReload("单双周设置已更新");
+                        var cur = WeeklyPlanner.Load(s);
+                        return ApiResult.Json(new { ok = true, parity = ParityPanel(anchor), week = WeeklyPlanner.WeekView(cur, anchor, scanner.GetParityInfo), issues = WeeklyPlanner.Validate(cur, s.ConflictMinGapMinutes, scanner.GetWeekParity) });
                     }
                     case "migrate":
                     {
@@ -304,7 +354,7 @@ public sealed class StudioApi(SettingsStore store, ExamScanner scanner, ExamJour
                     case "import-preview":
                     case "import-apply":
                     {
-                        var rows = WeeklyPlanner.ParseText(Str("text"), WeeklyPlanner.Load(s));
+                        var rows = WeeklyPlanner.ParseText(Str("text"), Str("mode") == "replace" ? new WeeklyPlanDoc() : WeeklyPlanner.Load(s), Str("defaultParity"));
                         if (Str("action") == "import-apply")
                         {
                             var plan = WeeklyPlanner.Load(s);
@@ -407,6 +457,24 @@ public sealed class StudioApi(SettingsStore store, ExamScanner scanner, ExamJour
                 return ApiResult.Ok();
         }
         return null;
+    }
+
+    /// <summary>单双周面板数据：当前周的判定依据、设置、前后若干周的单双周序列。</summary>
+    private object ParityPanel(DateTime date)
+    {
+        var s = store.Settings;
+        var monday = ExamScanner.MondayOf(date);
+        var cur = scanner.GetParityInfo(monday);
+        var weeks = Enumerable.Range(-2, 10).Select(i =>
+        {
+            var m = monday.AddDays(i * 7); var p = scanner.GetParityInfo(m);
+            return new { monday = m.ToString("yyyy-MM-dd"), parity = p.Parity, weekNo = p.WeekNo, current = i == 0 };
+        }).ToList();
+        return new
+        {
+            current = new { cur.Parity, text = cur.Parity == "odd" ? "单周" : "双周", cur.Source, cur.SourceText, cur.WeekNo, cur.Reliable, cur.Note },
+            source = s.WeekParitySource, baseDate = s.WeekParityBaseDate, semesterStart = s.SemesterStart, mode = s.WeekParityMode, weeks
+        };
     }
 
     // ───────────────────────── 快照 / 差异 / 导出 ─────────────────────────
