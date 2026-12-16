@@ -8,6 +8,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using ClassIsland.Core.Abstractions.Controls;
 using ClassIsland.Core.Attributes;
 using ExamMode.Models;
@@ -60,6 +61,9 @@ public sealed class ExamSettingsPage : SettingsPageBase
     private readonly TextBlock _updateState = new() { TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock _conflictText = new() { TextWrapping = TextWrapping.Wrap, FontSize = 13 };
     private readonly TextBlock _watcherText = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12, Opacity = 0.75 };
+    private readonly TextBlock _parityLine = new() { TextWrapping = TextWrapping.Wrap, FontSize = 14, FontWeight = FontWeight.SemiBold };
+    private readonly TextBlock _weeklySummary = new() { TextWrapping = TextWrapping.Wrap, FontFamily = new FontFamily("Consolas"), FontSize = 13, LineHeight = 22 };
+    private bool _extPending;
     private readonly TextBlock _kpiToday = new() { FontSize = 22, FontWeight = FontWeight.Bold };
     private readonly TextBlock _kpiParity = new() { FontSize = 22, FontWeight = FontWeight.Bold };
     private readonly TextBlock _kpiConflict = new() { FontSize = 22, FontWeight = FontWeight.Bold };
@@ -103,14 +107,52 @@ public sealed class ExamSettingsPage : SettingsPageBase
         Content = BuildShell();
         _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _timer.Tick += (_, _) => Refresh();
-        Loaded += (_, _) => { _settings.PropertyChanged += OnSettingsChanged; _timer.Start(); Refresh(); };
-        Unloaded += (_, _) => { _settings.PropertyChanged -= OnSettingsChanged; _timer.Stop(); _store.Flush(); };
+        Loaded += (_, _) => { _settings.PropertyChanged += OnSettingsChanged; _store.ExternalChanged += OnExternalChanged; _planDirty = true; _timer.Start(); Refresh(); };
+        Unloaded += (_, _) => { _settings.PropertyChanged -= OnSettingsChanged; _store.ExternalChanged -= OnExternalChanged; _timer.Stop(); _store.Flush(); };
         _timer.Start();
         Refresh();
     }
 
     private void OnSettingsChanged(object? sender, PropertyChangedEventArgs e) => _planDirty = true;
-    private void Rebuild() { _cards.Clear(); _navButtons.Clear(); Content = BuildShell(); }
+    private void Rebuild()
+    {
+        // 先摘掉旧界面：页面里有多个复用的 TextBlock 字段，必须先解除旧父级，才能挂到新界面上。
+        Content = null;
+        _cards.Clear(); _navButtons.Clear();
+        Content = BuildShell();
+    }
+
+    private ScrollViewer? FindScroll() => (Content as Grid)?.Children.OfType<ScrollViewer>().FirstOrDefault();
+
+    /// <summary>可视化工作室 / 遥控页修改了设置：本页的控件是按当时的值静态构建的，必须重建才能显示新值（保留所在分页与滚动位置）。</summary>
+    private void OnExternalChanged(string source)
+    {
+        if (_extPending) return;
+        _extPending = true;
+        Dispatcher.UIThread.Post(async () =>
+        {
+            try
+            {
+                await Task.Delay(350);   // 合并短时间内的多次写入
+                for (var i = 0; i < 6; i++)
+                {
+                    var focus = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() as Visual;
+                    if (focus is TextBox && focus.GetVisualAncestors().Contains(this)) await Task.Delay(1500);   // 用户正在本页输入：稍后再同步，不打断
+                    else break;
+                }
+                _extPending = false;
+                var offset = FindScroll()?.Offset ?? default;
+                var tip = $"已同步来自可视化工作室的修改（{DateTime.Now:HH:mm:ss}）";
+                Rebuild();
+                _toast.Text = tip;
+                _planDirty = true;
+                Refresh();
+                Dispatcher.UIThread.Post(() => { if (FindScroll() is { } sv) sv.Offset = offset; }, DispatcherPriority.Background);
+            }
+            catch { /* 刷新失败不影响使用，下次打开页面会读取最新值 */ }
+            finally { _extPending = false; }
+        });
+    }
 
     private bool Locked => _settings.LockSettingsDuringExam && _engine.HasSession && DateTime.Now > _unlockedUntil;
     private bool AdminOk => Access.EffectivePin(_settings, Access.Admin).Length == 0 || DateTime.Now < _unlockedUntil;
@@ -327,6 +369,13 @@ public sealed class ExamSettingsPage : SettingsPageBase
             Buttons(("打开可视化周测计划", () => { _engine.OpenPage("studio#plan"); return Task.CompletedTask; }),
                     ("打开可视化工作室（看板 / 提醒 / 数据）", () => { _engine.OpenPage("studio"); return Task.CompletedTask; }),
                     ("本班周测配置向导", () => { _engine.OpenPage("studio#home"); return Task.CompletedTask; }))));
+        root.Children.Add(Card("schedule", "📆 单双周状态与每周周测概览（与可视化工作室实时同步）", false, false,
+            _parityLine,
+            Buttons(("这周是单周", () => CalibrateAsync("odd")),
+                    ("这周是双周", () => CalibrateAsync("even")),
+                    ("在工作室里查看 / 编辑", () => { _engine.OpenPage("studio#plan"); return Task.CompletedTask; })),
+            new TextBlock { Text = "每周周测安排（同一时间段单周、双周考不同科目时并排显示）：", Opacity = 0.7, FontSize = 12, TextWrapping = TextWrapping.Wrap },
+            _weeklySummary));
         root.Children.Add(Card("schedule", "自动识别与单双周", false, false,
             Toggle("启用自动考试模式", _settings.Enabled, v => _settings.Enabled = v, "已升级为事件驱动课表联动：订阅 ClassIsland 换课 / 调休事件，毫秒级重算"),
             Input("考试识别关键词", _settings.Keywords, v => _settings.Keywords = v, "用逗号分隔；匹配科目名称，例如：周测,考试,月考"),
@@ -466,12 +515,19 @@ public sealed class ExamSettingsPage : SettingsPageBase
             Volume("最后音效音量", _settings.FinalTickVolume, v => _settings.FinalTickVolume = v),
             Buttons(("试听当前音效", () => _bells.PlayTickAsync(_settings.FinalTickStyle, _settings.FinalTickVolume, CancellationToken.None)))));
 
-        root.Children.Add(Card("audio", "语音播报引擎", false, false,
+        root.Children.Add(Card("audio", "语音播报引擎（内置 EdgeTTS / ClassIsland / 系统 SAPI）", false, false,
             Toggle("启用语音播报", _settings.SpeechEnabled, v => _settings.SpeechEnabled = v, "关闭后只显示横幅"),
-            Combo("语音引擎", ["ClassIsland 语音服务", "独立语音（Windows SAPI）"], ["classisland", "sapi"], _settings.SpeechEngine, v => _settings.SpeechEngine = v, "独立语音可单独设置声线 / 语速 / 音量"),
+            Combo("语音引擎", ["内置 EdgeTTS（微软在线语音，推荐）", "ClassIsland 语音服务（跟随宿主语音设置）", "独立语音（Windows SAPI 本地声线）"], ["edge", "classisland", "sapi"], _settings.SpeechEngine,
+                v => { _settings.SpeechEngine = v; _toast.Text = v == "edge" ? "已切换为内置 EdgeTTS：不依赖宿主语音设置，可直接试听" : v == "sapi" ? "已切换为 Windows SAPI 独立语音" : "已切换为 ClassIsland 语音服务（引擎由宿主「设置 → 语音」决定）"; },
+                "内置 EdgeTTS 直接连接微软 Edge 在线语音，不受 ClassIsland 当前所选语音引擎限制；断网时自动降级。"),
+            EdgeVoicePicker(),
+            Toggle("EdgeTTS 失败时自动降级", _settings.EdgeFallback, v => _settings.EdgeFallback = v, "断网 / 被拦截时，改用 ClassIsland 语音服务，再退到 Windows SAPI；已合成过的句子（含最后倒计时数字）有本地缓存，断网也能播"),
             VoicePicker(),
-            Number("语速（-10 到 10）", _settings.SpeechRate, v => _settings.SpeechRate = v, "仅独立语音生效", -10, 10),
-            Number("语音音量（0—100）", _settings.SpeechVolume, v => _settings.SpeechVolume = v, "仅独立语音生效", 0, 100)));
+            Number("语速（-10 到 10）", _settings.SpeechRate, v => _settings.SpeechRate = v, "EdgeTTS 与 SAPI 生效（EdgeTTS 每档 ±5%）", -10, 10),
+            Number("语音音量（0—100）", _settings.SpeechVolume, v => _settings.SpeechVolume = v, "EdgeTTS 与 SAPI 生效", 0, 100),
+            Buttons(("🔊 试听语音", TestSpeechAsync),
+                    ("停止声音", () => { _engine.StopAllSound(); SpeechControl.Clear(); return Task.CompletedTask; })),
+            Help("试听会真实合成并播放；失败时这里会显示具体原因（例如无法联网），正式播报则会按上面的开关自动降级。")));
 
         // === 6. 安全与联动 ===
         root.Children.Add(Card("security", "PIN 与口令（PBKDF2-SHA256 + 随机盐）", false, false,
@@ -758,7 +814,12 @@ public sealed class ExamSettingsPage : SettingsPageBase
         }
 
         if (_tick++ % 10 == 0) RefreshHistory();
-        if (_planDirty) { _planDirty = false; _plan.Text = _engine.PreviewPlan(); }
+        if (_planDirty)
+        {
+            _planDirty = false;
+            _plan.Text = _engine.PreviewPlan();
+            UpdateParityPanel();
+        }
         var us = _updates.Last;
         _updateState.Text = $"版本 v{UpdateChecker.Current.ToString(3)} · {us.Message}" + (us.HasNew ? $"：{us.Url}" : "");
 
@@ -769,6 +830,18 @@ public sealed class ExamSettingsPage : SettingsPageBase
             _unlockPanel.IsVisible = locked || (Access.EffectivePin(_settings, Access.Admin).Length > 0 && DateTime.Now >= _unlockedUntil && _settings.LockSettingsDuringExam);
             _lockState.Text = locked ? "🔒 考试进行中，设置已锁定。输入管理员 PIN 可临时解锁。" : "设置未锁定。";
         }
+    }
+
+    private void UpdateParityPanel()
+    {
+        try
+        {
+            var p = _engine.ParityNow;
+            _parityLine.Text = $"今天所在周：{(p.Parity == "odd" ? "单周" : "双周")}" + (p.WeekNo is { } n ? $" · 第 {n} 周" : "") + $"　依据：{p.SourceText}"
+                               + (p.Reliable ? "" : "　⚠ 尚未校准，可能与学校实际相反") + (p.Note.Length > 0 ? Environment.NewLine + p.Note : "");
+            _weeklySummary.Text = WeeklyPlanner.Summarize(WeeklyPlanner.Load(_settings));
+        }
+        catch (Exception ex) { _parityLine.Text = "读取单双周状态失败：" + ex.Message; }
     }
 
     private void RefreshHistory()
@@ -1163,12 +1236,39 @@ public sealed class ExamSettingsPage : SettingsPageBase
         return Combo(label, names.ToArray(), values, Math.Min(current, names.Count - 1).ToString(), v => apply(int.Parse(v)), help);
     }
 
+    private Task CalibrateAsync(string kind)
+    {
+        var msg = WeeklyPlanner.CalibrateParity(_settings, _engine.NowForUi(), kind);
+        _store.Flush("设置页校准单双周");
+        _engine.TriggerScheduleReload("单双周已校准");
+        _planDirty = true;
+        _toast.Text = "✔ " + msg;
+        Refresh();
+        return Task.CompletedTask;
+    }
+
+    private async Task TestSpeechAsync()
+    {
+        _toast.Text = "正在试听……";
+        var (ok, message) = await SpeechControl.TestAsync("考试即将开始，请同学们做好准备。");
+        _toast.Text = (ok ? "✔ " : "✖ ") + message;
+    }
+
+    private Control EdgeVoicePicker()
+    {
+        var names = EdgeTts.Voices.Select(v => v.Name).ToList();
+        var values = EdgeTts.Voices.Select(v => v.Id).ToList();
+        if (!values.Contains(_settings.EdgeVoice)) { names.Add(_settings.EdgeVoice + "（自定义）"); values.Add(_settings.EdgeVoice); }
+        return Combo("EdgeTTS 声线", names.ToArray(), values.ToArray(), _settings.EdgeVoice, v => _settings.EdgeVoice = v,
+            "其他声线 ID 可在可视化工作室「设置中心 → 声音与语音」里直接填写，例如 zh-CN-YunyangNeural");
+    }
+
     private Control VoicePicker()
     {
         var voices = SpeechControl.ListVoices();
         var names = new List<string> { "系统默认声线" }; names.AddRange(voices);
         var values = new List<string> { "" }; values.AddRange(voices);
-        return Combo("独立语音声线", names.ToArray(), values.ToArray(), _settings.SpeechVoice, v => _settings.SpeechVoice = v, voices.Length == 0 ? "未检测到 SAPI 声线" : "仅独立语音生效");
+        return Combo("SAPI 声线", names.ToArray(), values.ToArray(), _settings.SpeechVoice, v => _settings.SpeechVoice = v, voices.Length == 0 ? "未检测到 SAPI 声线" : "仅 Windows SAPI 引擎使用");
     }
 
     private static Control Combo(string label, string[] names, string[] values, string current, Action<string> apply, string help)

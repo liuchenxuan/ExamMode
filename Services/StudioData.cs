@@ -487,6 +487,7 @@ public sealed class StudioData(SettingsStore store, ExamScanner scanner, ExamJou
                 Cap("阻止休眠 / 屏保", win, "SetThreadExecutionState", "仅 Windows 支持；已降级为只提示"),
                 Cap("屏蔽系统弹窗", win, "写入通知设置并在结束后还原", "仅 Windows 支持；系统级拦截受限，无法保证"),
                 Cap("压低其他应用音量", win, "Core Audio 会话音量", "仅 Windows 支持"),
+                Cap("内置 EdgeTTS 在线语音", true, "WebSocket 合成 + 本地缓存", "需要联网；断网时自动降级"),
                 Cap("本地语音朗读（SAPI）", win, "System.Speech", "仅 Windows 支持；已降级为 ClassIsland 语音或仅横幅"),
                 Cap("多显示器定位", ScreenInfo.List().Count > 1, $"检测到 {ScreenInfo.List().Count} 块屏幕", "只有一块屏幕"),
                 Cap("事件驱动课表联动", c.HasLifetime, "订阅换课 / 调休事件", "宿主版本较旧，回退到定时轮询"),

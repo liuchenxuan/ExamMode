@@ -71,6 +71,7 @@ public sealed partial class ExamEngine : BackgroundService
 
     /// <summary>引擎使用的「现在」：ClassIsland 精确时间 + 模拟偏移（调试用的「模拟某天」）。</summary>
     private DateTime Now() => _clock.GetCurrentLocalDateTime() + _sim;
+    public DateTime NowForUi() => Now();
 
     public bool IsSimulating => _sim != TimeSpan.Zero;
     public string PendingConfirm { get { lock (_gate) return _confirmUntil > Now() ? _confirmCode : ""; } }
@@ -98,6 +99,9 @@ public sealed partial class ExamEngine : BackgroundService
     public bool CanResume { get { lock (_gate) return _dismissedText.Length > 0; } }
     public IReadOnlyList<ExamConflict> Conflicts { get { lock (_gate) return _conflicts.ToArray(); } }
     public string WeekParityText => _scanner.GetWeekParityText(Now().Date);
+    /// <summary>今天所在周的单双周判定及依据（设置页展示用）。</summary>
+    public ParityInfo ParityNow => _scanner.GetParityInfo(Now().Date);
+    public ExamScanner Scanner => _scanner;
     public string WatcherSummary => _watcher.IsSubscribed
         ? $"事件驱动已激活（累计响应 {_watcher.EventCount} 次{(_watcher.LastReason.Length > 0 ? " · 最近：" + _watcher.LastReason : "")}）"
         : "未激活";
@@ -372,9 +376,10 @@ public sealed partial class ExamEngine : BackgroundService
         var seconds = _store.Settings.FinalCountdownSeconds;
         if (seconds <= 0 || IsMuted) return;
         var remain = (int)Math.Ceiling((session.Exam.End - now).TotalSeconds);
+        if (remain <= seconds + 90) SpeechControl.PrewarmCountdown(seconds);   // 提前合成并缓存倒计时数字（EdgeTTS），现场零延迟
         if (remain < 1 || remain > seconds || remain >= session.LastCountdown) return;
         session.LastCountdown = remain;
-        SpeechControl.Speak(remain.ToString());
+        SpeechControl.Speak(remain.ToString(), TimeSpan.FromMilliseconds(1500));   // 排队太久的数字直接丢弃，不念过时的倒数
     }
 
     private void FinalTick(ExamSession session, DateTime now)

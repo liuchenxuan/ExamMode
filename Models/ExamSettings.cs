@@ -91,7 +91,9 @@ public sealed class ExamSettings : INotifyPropertyChanged
     private string _subjectTemplates = "";
     private string _subjectPlans = "";
     private bool _randomPool = true;
-    private string _speechEngine = "classisland";
+    private string _speechEngine = "edge";
+    private string _edgeVoice = "zh-CN-XiaoxiaoNeural";
+    private bool _edgeFallback = true;
     private string _speechVoice = "";
     private int _speechRate;
     private int _speechVolume = 100;
@@ -286,7 +288,11 @@ public sealed class ExamSettings : INotifyPropertyChanged
     public string SubjectTemplates { get => _subjectTemplates; set => Set(ref _subjectTemplates, value ?? ""); }
     public string SubjectPlans { get => _subjectPlans; set => Set(ref _subjectPlans, value ?? ""); }
     public bool RandomPool { get => _randomPool; set => Set(ref _randomPool, value); }
-    public string SpeechEngine { get => _speechEngine; set => Set(ref _speechEngine, value is "classisland" or "sapi" ? value : "classisland"); }
+    public string SpeechEngine { get => _speechEngine; set => Set(ref _speechEngine, value is "classisland" or "sapi" or "edge" ? value : "edge"); }
+    /// <summary>内置 EdgeTTS 的声线 ID，例如 zh-CN-XiaoxiaoNeural。</summary>
+    public string EdgeVoice { get => _edgeVoice; set => Set(ref _edgeVoice, string.IsNullOrWhiteSpace(value) ? "zh-CN-XiaoxiaoNeural" : value.Trim()); }
+    /// <summary>EdgeTTS 不可用（断网 / 被拦截）时，自动降级到 ClassIsland 语音服务或 Windows SAPI。</summary>
+    public bool EdgeFallback { get => _edgeFallback; set => Set(ref _edgeFallback, value); }
     public string SpeechVoice { get => _speechVoice; set => Set(ref _speechVoice, value ?? ""); }
     public int SpeechRate { get => _speechRate; set => Set(ref _speechRate, Math.Clamp(value, -10, 10)); }
     public int SpeechVolume { get => _speechVolume; set => Set(ref _speechVolume, Math.Clamp(value, 0, 100)); }

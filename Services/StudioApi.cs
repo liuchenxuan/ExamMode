@@ -97,6 +97,9 @@ public sealed class StudioApi(SettingsStore store, ExamScanner scanner, ExamJour
         new(nameof(ExamSettings.KeepLogDays), "日志保留天数", "data", "int", false, null, 1, 365),
         new(nameof(ExamSettings.ArchiveScreenshot), "每场结束自动存档截图", "data", "bool"),
         new(nameof(ExamSettings.BackupKeep), "配置备份保留份数", "data", "int", false, null, 3, 200),
+        new(nameof(ExamSettings.SpeechEngine), "语音引擎", "audio", "select", true, ["edge", "classisland", "sapi"], 0, 0, "edge = 插件内置 EdgeTTS；classisland = 跟随宿主语音设置；sapi = Windows 本地声线"),
+        new(nameof(ExamSettings.EdgeVoice), "EdgeTTS 声线", "audio", "text", true, null, 0, 0, "例：zh-CN-XiaoxiaoNeural、zh-CN-YunxiNeural、zh-CN-YunjianNeural"),
+        new(nameof(ExamSettings.EdgeFallback), "EdgeTTS 失败时自动降级", "audio", "bool", false),
         new(nameof(ExamSettings.SemesterStart), "学期开始日期（yyyy-MM-dd）", "data", "text"),
         new(nameof(ExamSettings.SemesterEnd), "学期结束日期", "data", "text")
     ];
@@ -145,7 +148,13 @@ public sealed class StudioApi(SettingsStore store, ExamScanner scanner, ExamJour
         try
         {
             if (method == "GET") return Get(path, query, isLocal, engine);
-            if (method == "POST" && isLocal) return Post(path, body, engine);
+            if (method == "POST" && isLocal)
+            {
+                var result = Post(path, body, engine);
+                // 工作室改了数据：让插件设置页同步刷新（页面上的控件是静态构建的，不会自己更新）。
+                if (result is { Status: >= 200 and < 300 }) store.NotifyExternalChange("studio:" + path);
+                return result;
+            }
             if (method == "POST") return ApiResult.Err("只读看板不能执行操作", 403);
             return null;
         }
@@ -187,6 +196,8 @@ public sealed class StudioApi(SettingsStore store, ExamScanner scanner, ExamJour
                 var date = q.TryGetValue("date", out var d) && DateTime.TryParse(d, out var dt) ? dt : DateTime.Now;
                 return ApiResult.Json(WeeklyPlanner.WeekView(WeeklyPlanner.Load(s), date, scanner.GetParityInfo));
             }
+            case "/api/studio/rev":
+                return ApiResult.Json(new { rev = store.Revision });
             case "/api/planner/parity":
             {
                 var date = q.TryGetValue("date", out var d) && DateTime.TryParse(d, out var dt) ? dt : DateTime.Now;
@@ -313,15 +324,11 @@ public sealed class StudioApi(SettingsStore store, ExamScanner scanner, ExamJour
                     {
                         // 单双周设置：来源 / 基准日 / 全局筛选；或者「本周是单周 / 双周」一键校准。
                         var anchor = DateTime.TryParse(Str("date"), out var pd) ? pd : DateTime.Now;
-                        var mondayOfAnchor = ExamScanner.MondayOf(anchor);
                         var calibrate = Str("calibrate");
                         var summary = new List<string>();
                         if (calibrate is "odd" or "even")
                         {
-                            // 基准日 = 某个「单周」的周一。校准为单周 → 当前周一；校准为双周 → 上一周的周一。
-                            s.WeekParitySource = "custom";
-                            s.WeekParityBaseDate = (calibrate == "odd" ? mondayOfAnchor : mondayOfAnchor.AddDays(-7)).ToString("yyyy-MM-dd");
-                            summary.Add($"{mondayOfAnchor:MM-dd} 起的一周校准为{(calibrate == "odd" ? "单周" : "双周")}");
+                            summary.Add(WeeklyPlanner.CalibrateParity(s, anchor, calibrate));
                         }
                         if (root.TryGetProperty("source", out var so) && so.ValueKind == JsonValueKind.String && so.GetString() is "classisland" or "custom")
                         { s.WeekParitySource = so.GetString()!; summary.Add("来源：" + s.WeekParitySource); }

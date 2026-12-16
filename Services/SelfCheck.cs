@@ -65,7 +65,12 @@ public sealed class SelfCheck(ExamScanner scanner, SettingsStore store, ExamWebS
         if (s.AllowLan) Add(true, "已开启局域网只读看板：同网段设备可以查看但不能操作，首次启用时 Windows 防火墙可能弹出提示");
         if (s.StopPin.Length > 0) Add(true, "已设置停止 PIN：网页上的停止 / 延时 / 提前结束需要输入");
         Add(true, $"免打扰：{(s.SuppressOtherNotifications ? "已启用" : "已关闭")}" + (Parsing.Terms(s.DndAllowList).Length > 0 ? $"，白名单 {Parsing.Terms(s.DndAllowList).Length} 项" : ""));
-        Add(s.SpeechEnabled, s.SpeechEnabled ? "语音播报已启用（需要 ClassIsland 语音设置可用）" : "语音播报已关闭，只显示横幅");
+        Add(s.SpeechEnabled, !s.SpeechEnabled ? "语音播报已关闭，只显示横幅" : s.SpeechEngine switch
+        {
+            "edge" => $"语音播报已启用：内置 EdgeTTS（{s.EdgeVoice}）" + (s.EdgeFallback ? "，断网时自动降级到 ClassIsland / 系统语音" : "，已关闭自动降级") + (SpeechControl.LastError.Length > 0 ? $"；最近一次失败：{SpeechControl.LastError}" : ""),
+            "sapi" => "语音播报已启用：Windows SAPI 独立语音",
+            _ => "语音播报已启用：ClassIsland 语音服务（引擎由宿主「语音设置」决定；想固定使用 EdgeTTS 请把本插件的语音引擎改为「内置 EdgeTTS」）"
+        });
 
         try
         {

@@ -33,6 +33,18 @@ public sealed class SettingsStore
     public ExamSettings Settings { get; }
     public string ConfigFolder { get; }
     public SettingsHistory History { get; }
+
+    /// <summary>设置被「设置页以外」的入口（可视化工作室、遥控页等）修改后触发；设置页据此刷新自己的控件，保证两边数据一致。</summary>
+    public event Action<string>? ExternalChanged;
+    private long _revision;
+    /// <summary>设置修订号：任何属性变化都会递增；可视化工作室轮询它，发现设置页改了数据时自动刷新。</summary>
+    public long Revision => Interlocked.Read(ref _revision);
+
+    public void NotifyExternalChange(string source)
+    {
+        try { ExternalChanged?.Invoke(source); }
+        catch (Exception ex) { _logger.LogDebug(ex, "通知设置页刷新失败"); }
+    }
     private string _pendingReason = "修改设置";
     private bool _suppressSave;
 
@@ -51,8 +63,10 @@ public sealed class SettingsStore
         }
         History.Seed(JsonSerializer.Serialize(Settings, JsonOptions));
         SpeechControl.Settings = Settings;
+        SpeechControl.CacheFolder = Path.Combine(configFolder, "Speech");
         Settings.PropertyChanged += (_, e) =>
         {
+            Interlocked.Increment(ref _revision);
             if (_suppressSave) return;
             _pendingReason = string.IsNullOrEmpty(e.PropertyName) ? "修改设置" : $"修改 {e.PropertyName}";
             RequestSave();

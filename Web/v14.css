@@ -119,3 +119,77 @@ body.ph-armed.ph-hide-a{}
 #v14wb{position:fixed;inset:12% 8% 12% 8%;z-index:75;display:none;background:var(--panel);border:1px solid var(--accent);border-radius:1rem;padding:.6rem}
 #v14wb.show{display:block}#v14wb canvas{width:100%;height:calc(100% - 2.6rem);background:color-mix(in srgb,var(--bg) 60%,#fff 6%);border-radius:.6rem;touch-action:none}
 @media (max-width:900px){#v14bar span{max-width:40vw}.v14-week{grid-template-columns:repeat(2,1fr)}}
+
+/* ===================================================================
+   v1.5 清晰度与可读性（排在最后，覆盖前面所有规则）
+   1) 去掉会让文字变糊的 filter / 缩放动画 / 半透明毛玻璃叠层
+   2) 提高字重、对比度与最小字号，投影 / 后排座位也能看清
+   =================================================================== */
+html{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;text-rendering:optimizeLegibility;font-synthesis:none;text-size-adjust:100%}
+body{font-family:"Microsoft YaHei UI","Microsoft YaHei","PingFang SC","Noto Sans SC","Segoe UI",system-ui,sans-serif;font-kerning:normal}
+/* 对比度：次要文字不再发灰 */
+:root{--muted:#c3cfcb;--dim:#9db0a9}
+[data-theme=light]{--muted:#38463f;--dim:#55645d}
+[data-theme=eye]{--muted:#d6c9a9;--dim:#b0a282}
+[data-theme=contrast]{--muted:#f0f0f0;--dim:#d4d4d4}
+
+/* —— 1. 清晰度 —— */
+/* 大范围 filter 会把整页转成离屏位图、文字改用灰度抗锯齿，是「考试页面模糊」的主因：全部改为遮罩或透明度 */
+body.v14-bright,body.standby .idle>div,body.standby .shell{filter:none}
+body.standby .idle>div,body.standby .shell{opacity:.28}
+#v14dim{position:fixed;inset:0;z-index:59;pointer-events:none;background:#000;opacity:0;transition:opacity .6s}
+/* 氛围光斑：不再用 120px 高斯模糊 + 持续动画（既占 GPU 又会拖慢文字渲染），改成静态径向渐变 */
+.ambient{filter:none;animation:none;opacity:.16;background:radial-gradient(closest-side,var(--accent),transparent 70%)}
+.ambient.two{background:radial-gradient(closest-side,var(--glow),transparent 70%)}
+body.warn .ambient{background:radial-gradient(closest-side,var(--warn),transparent 70%);opacity:.22}
+body.danger .ambient{background:radial-gradient(closest-side,var(--danger),transparent 70%);opacity:.3}
+/* 文字缩放动画会让位图被拉伸：改为发光 / 透明度变化，字号永远保持物理像素对齐 */
+body.tickpulse .time{transform:none;transition:none;animation:v15tick .16s ease-out}
+@keyframes v15tick{from{text-shadow:0 0 .22em color-mix(in srgb,var(--accent) 75%,transparent)}to{text-shadow:none}}
+body.v14-enlarge .time{transform:none;font-size:calc(clamp(4.4rem,12vw,13rem)*1.08)}
+@keyframes v14pulse{50%{opacity:.82}}
+@keyframes breathe{to{opacity:.2}}
+.modal{transform:none}.show .modal{transform:none}
+/* 面板：不透明度提高、去掉大面积背景模糊，文字不再叠在晃动的模糊背景上 */
+*,*:before,*:after{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+.announce{background:color-mix(in srgb,var(--bg) 95%,transparent)}
+.topbar{background:color-mix(in srgb,var(--panel) 90%,transparent)}
+.side{background:color-mix(in srgb,var(--panel) 88%,transparent)}
+.v14w{background:color-mix(in srgb,var(--panel) 95%,transparent)}
+.summary{background:color-mix(in srgb,var(--panel) 92%,transparent)}
+.modal-wrap{backdrop-filter:none;background:rgba(3,10,8,.92)}
+[data-theme=light] .modal-wrap{background:rgba(240,240,232,.94)}
+#v14ceremony{backdrop-filter:none;background:color-mix(in srgb,var(--bg) 88%,transparent)}
+body.v14-texture:after{display:none}
+.fill{box-shadow:none}
+
+/* —— 2. 可读性 —— */
+/* 主倒计时：细字重在投影与低分辨率屏幕上发虚，提升到中等字重并放松字距 */
+.time{font-weight:520;letter-spacing:-.035em}
+.time .colon{font-weight:420}
+h1{font-weight:700;letter-spacing:-.02em}
+.announce h2{font-weight:700}
+/* 小字号全部抬高（最小约 13px），字距收紧 */
+.nowbox small,.side-block label,.ticks,.event,.today-item,.today-item .tag,.ro-badge,.school-motto,.chip,.progress-head,.eyebrow,.brand,.icon-btn,.v14-tools{font-size:max(.82rem,13px);letter-spacing:.04em}
+.side-block label{font-weight:700;color:var(--muted)}
+.side-block p,.today-item,.event{font-size:max(.92rem,14px);line-height:1.65}
+.side-block strong{font-size:1.05rem;font-weight:600}
+.detected{font-size:1rem}.motto{font-size:1.02rem}.phase-label{font-size:1.1rem;letter-spacing:.06em;color:var(--ink)}
+.rule{font-size:1.02rem}
+.percent{font-size:1.7rem;font-weight:600}
+.nowbox b{font-size:1.65rem;font-weight:600}
+.chip{padding:.35rem .9rem}.chip.on{font-weight:600}
+.menu button{font-size:.95rem;padding:.7rem .9rem}
+/* 进度条与标记更粗，远处也能看到 */
+.track{height:9px;border-radius:5px}.fill{border-radius:5px}.fill:after{width:3px;height:22px;top:-7px}
+.marker{width:3px;height:27px;top:-9px}
+.dot{width:8px;height:8px}
+#analog .tick{stroke-width:2}#analog .tick.big{stroke-width:3}#analog .sec{stroke-width:2}
+/* 事件 / 日志条目：左侧竖线加粗，首条高亮更明显 */
+.event{border-left-width:2px;color:var(--muted)}.event:first-child{color:var(--ink);font-weight:600}
+.today-item.done,.today-item.dismissed{opacity:.62}
+/* 键盘 / 触控焦点清晰可见 */
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+/* 小屏与低高度窗口：保持可读，不再把字压得更小 */
+@media(max-height:640px){.side-block p,.today-item,.event{font-size:.9rem}}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}

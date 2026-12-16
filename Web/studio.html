@@ -141,6 +141,8 @@ dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);bor
 .slot .pp.odd{background:var(--odd)}.slot .pp.even{background:var(--even)}
 .slot.st-parity,.slot.st-off{opacity:.38;background-image:repeating-linear-gradient(135deg,transparent 0 6px,color-mix(in srgb,var(--ink) 9%,transparent) 6px 7px)}.slot.st-parity:hover,.slot.st-off:hover{opacity:.8}
 .slot.st-off{border-style:dashed}
+.slot.narrow{padding:.2rem .3rem .2rem .4rem}.slot.narrow .t{font-size:.74rem;padding-right:.9rem}.slot.narrow .m{font-size:.64rem;overflow:hidden;text-overflow:ellipsis}.slot.narrow .pp{right:.15rem;top:.2rem;width:.95rem;height:.95rem}
+.slot.sel{z-index:6}
 .slot.st-skip{opacity:.45}.slot.st-skip .t{text-decoration:line-through}
 .slot.st-force:after{content:"★";position:absolute;right:.3rem;bottom:.1rem;color:var(--warn);font-size:.72rem}
 .slot.ghost{cursor:pointer;border-style:dashed}
@@ -188,7 +190,8 @@ const get=(o,p)=>p.split('.').reduce((a,k)=>a==null?a:a[k],o);
 const setp=(o,p,v)=>{const ks=p.split('.');let a=o;ks.slice(0,-1).forEach(k=>a=a[k]=a[k]||{});a[ks.at(-1)]=v};
 let pin='';
 async function api(url){const r=await fetch(url,{cache:'no-store'});const t=await r.text();let j;try{j=JSON.parse(t)}catch(e){j=t}if(!r.ok)throw Error((j&&j.error)||'请求失败');return j}
-async function apost(url,body,retry){const b=Object.assign({},body);if(pin)b.pin=pin;const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','X-Exam-Token':TOKEN},body:JSON.stringify(b)});let j={};try{j=await r.json()}catch(e){}
+let ownWriteAt=0;
+async function apost(url,body,retry){ownWriteAt=Date.now();const b=Object.assign({},body);if(pin)b.pin=pin;const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','X-Exam-Token':TOKEN},body:JSON.stringify(b)});let j={};try{j=await r.json()}catch(e){}
  if(!r.ok||j.ok===false){if(/PIN|权限/.test(j.error||'')&&!retry){const p=prompt((j.error||'需要 PIN')+'\n请输入 PIN：');if(p!==null){pin=p;return apost(url,body,true)}}throw Error(j.error||'操作失败')}return j}
 function toast(m,t=2800){const e=h('div',{class:'toast'},m);document.body.append(e);setTimeout(()=>e.remove(),t)}
 const guard=fn=>async(...a)=>{try{return await fn(...a)}catch(e){toast('⚠ '+e.message,5000)}};
@@ -311,7 +314,7 @@ function parityCard(){
   h('div',null,h('h4',null,`${wk.monday.slice(5)} ~ ${addDays(wk.monday,6).slice(5)} 是「${c.text}」`),
    h('p',{class:'mut'},'判定依据：'+c.sourceText),
    h('p',{class:'mut'},'带「单周 / 双周」标记的安排只在对应的周生效；「每周」的安排不受影响。'),
-   (!c.reliable||c.note)&&h('div',{class:'pwarn'},h('span',null,'⚠'),h('span',null,(c.note||'')+(c.reliable?'':' 未校准时单双周可能与学校实际相反。')))),
+   wk.mixed&&h('div',{class:'pwarn'},h('span',null,'ℹ'),h('span',null,'ClassIsland 的「单周起始日」不是周一，这一周中途会换周型；网格按每天实际的周型判断，周日起可能属于下一周型。')),(!c.reliable||c.note)&&h('div',{class:'pwarn'},h('span',null,'⚠'),h('span',null,(c.note||'')+(c.reliable?'':' 未校准时单双周可能与学校实际相反。')))),
   h('div',{class:'pact'},h('div',{class:'seg'},h('button',{'data-k':'odd',class:c.parity==='odd'?'on':'',onclick:calibrate('odd')},'这周是单周'),h('button',{'data-k':'even',class:c.parity==='even'?'on':'',onclick:calibrate('even')},'这周是双周')),h('small',{class:'mut'},'点一下即可校准，随后自动交替')));
  const strip=h('div',{class:'pstrip'});
  (P.weeks||[]).forEach(w=>strip.append(h('button',{class:'wchip '+w.parity+(w.monday===wk.monday?' view':'')+(w.monday===realMon?' cur':''),title:w.monday+' 起的一周 · '+PLABEL[w.parity],onclick:()=>gotoWeek(w.monday)},h('small',null,w.monday.slice(5)),h('b',null,PLABEL[w.parity]+(w.weekNo?' · W'+w.weekNo:'')))));
@@ -349,18 +352,28 @@ function calendar(){
   col.ondblclick=e=>{if(e.target!==col)return;addAt(wd,m2t(clamp(Math.round((T0*60+e.offsetY/HH*60)/5)*5,T0*60,T1*60-5)))};
   col.ondragover=e=>e.preventDefault();col.ondrop=e=>{e.preventDefault();const v=e.dataTransfer.getData('text/plain');if(!v.startsWith('tpl:'))return;const r=col.getBoundingClientRect();addAt(wd,m2t(clamp(Math.round((T0*60+(e.clientY-r.top)/HH*60)/5)*5,T0*60,T1*60-5)),doc.templates[+v.slice(4)])};
   if(day.date===today){const n=new Date(),mm=n.getHours()*60+n.getMinutes();if(mm>=T0*60&&mm<=T1*60)col.append(h('div',{class:'now',style:`top:${(mm-T0*60)/60*HH}px`}))}
-  doc.slots.forEach(s=>{
+  /* 车道布局：时间重叠的安排左右并排，单周 / 双周在同一时间段考不同科目时不再互相遮挡 */
+  const vis=layoutLanes(doc.slots.filter(s=>{const st=day.states[s.id];if(s.weekday!==wd&&st!=='force')return false;if(calOnly&&st!=='on'&&st!=='force')return false;return true}).map(s=>({s,a:t2m(s.start),b:t2m(s.start)+s.duration})));
+  vis.forEach(({s,lane,n})=>{
    const st=day.states[s.id],ghost=s.weekday!==wd;
-   if(ghost&&st!=='force')return;                      /* 其他星期的「强制启用」安排，在这一天以虚线块显示 */
-   if(calOnly&&st!=='on'&&st!=='force')return;
    const a=t2m(s.start),top=(a-T0*60)/60*HH,hgt=Math.max(18,s.duration/60*HH),c=colorOf(s.subject||'?'),bad=PL.issues.some(i=>i.slotId===s.id&&i.level==='error');
    const tip=`${s.subject||'（未填）'} ${s.start}-${m2t(a+s.duration)} · ${PLABEL[s.parity]}`+(st==='parity'?`\n本周是${PL.week.parity==='odd'?'单周':'双周'}，此安排只在${PLABEL[s.parity]}生效`:STATE_TIP[st]?'\n'+STATE_TIP[st]:'');
-   const b=h('div',{class:'slot st-'+st+(ghost?' ghost':'')+(s.id===selId?' sel':'')+(hgt<34?' short':'')+(bad?' bad':''),style:`top:${top}px;height:${hgt}px;--c:${c}`,title:tip},
+   const b=h('div',{class:'slot st-'+st+(ghost?' ghost':'')+(s.id===selId?' sel':'')+(hgt<34?' short':'')+(bad?' bad':'')+(n>1?' narrow':''),style:`top:${top}px;height:${hgt}px;--c:${c};left:calc(${lane/n*100}% + 3px);width:calc(${100/n}% - 6px);right:auto`,title:tip},
     h('div',{class:'t'},((cfg.subjects[s.subject]||{}).icon||'')+' '+(s.subject||'（未填）')),h('div',{class:'m'},s.start+'–'+m2t(a+s.duration)+' · '+s.duration+'′'),
     s.parity!=='all'&&h('i',{class:'pp '+s.parity},s.parity==='odd'?'单':'双'),!ghost&&h('div',{class:'rz'}));
    if(ghost)b.onclick=()=>{selId=s.id;render()};else drag(b,s);col.append(b)});
   cal.append(col)}
  return cal}
+const PRANK={odd:0,even:1,all:2};
+function layoutLanes(items){
+ items.sort((x,y)=>x.a-y.a||(PRANK[x.s.parity]-PRANK[y.s.parity])||x.b-y.b);
+ let cluster=[],laneEnds=[],clusterEnd=-1;
+ const flush=()=>{cluster.forEach(c=>c.n=laneEnds.length);cluster=[];laneEnds=[];clusterEnd=-1};
+ items.forEach(it=>{
+  if(cluster.length&&it.a>=clusterEnd)flush();
+  let l=laneEnds.findIndex(e=>e<=it.a);if(l<0){l=laneEnds.length;laneEnds.push(0)}
+  laneEnds[l]=it.b;it.lane=l;cluster.push(it);clusterEnd=Math.max(clusterEnd,it.b)});
+ flush();return items}
 function legend(){return h('div',{class:'legend'},h('span',null,h('i',{style:'background:var(--odd)'}),'单周'),h('span',null,h('i',{style:'background:var(--even)'}),'双周'),h('span',null,h('i',{style:'background:repeating-linear-gradient(135deg,var(--dim) 0 2px,transparent 2px 4px)'}),'斜纹 = 本周不生效（单双周不符 / 已停用）'),h('span',null,'★ 强制启用'),h('span',null,'删除线 = 例外停用'))}
 function drag(b,s){let mode='',sy=0,sx=0,s0=0,d0=0,moved=false;
  b.onpointerdown=e=>{mode=e.target.classList.contains('rz')?'r':'m';sy=e.clientY;sx=e.clientX;s0=t2m(s.start);d0=s.duration;moved=false;b.setPointerCapture(e.pointerId);e.stopPropagation()};
@@ -374,7 +387,7 @@ function addAt(wd,start,tpl){const doc=PL.doc;if(!wd){wd=((new Date().getDay()+6
  doc.slots.push(s);selId=s.id;pushHist();guard(async()=>{await planWeek();render()})()}
 function changeList(){const now=weekKeys(PL.week),base=PL.base||[],add=now.filter(x=>!base.includes(x)),del=base.filter(x=>!now.includes(x));const box=h('div',{class:'sec'},h('b',null,'本周变更影响清单'));if(!add.length&&!del.length){box.append(h('p',{class:'mut',style:'margin:.2rem 0'},'与已保存的安排一致'));return box}
  box.append(h('ul',{style:'margin:.2rem 0'},add.map(x=>h('li',{class:'ok'},'＋ 新增 '+x)),del.map(x=>h('li',{class:'bad'},'－ 取消 '+x))),h('button',{class:'btn sm',onclick:()=>{navigator.clipboard.writeText([...add.map(x=>'新增 '+x),...del.map(x=>'取消 '+x)].join('\n'));toast('已复制变更清单，可用于复核')}},'复制清单（导出复核）'));return box}
-const FIXTXT={delete:'删除该项',trim:'缩短到午夜前',dropforce:'移除强制启用',prune:'一键清理'};
+const FIXTXT={merge:'合并为每周',delete:'删除该项',trim:'缩短到午夜前',dropforce:'移除强制启用',prune:'一键清理'};
 function issues(){const box=h('div',{class:'card',style:'margin-top:1rem'},h('h3',null,'检查与修正建议'));
  const errs=PL.issues.filter(i=>i.level==='error').length;
  if(!PL.issues.length)box.append(h('p',{class:'ok',style:'margin:0'},'✓ 没有发现冲突、重复或无法识别的安排。'));
@@ -382,7 +395,7 @@ function issues(){const box=h('div',{class:'card',style:'margin-top:1rem'},h('h3
  PL.issues.forEach(i=>box.append(h('div',{class:'issue '+i.level},h('span',null,({error:'✗ ',warn:'! ',info:'ℹ '}[i.level]||'')+i.message),i.slotId&&h('button',{class:'btn sm',onclick:()=>{selId=i.slotId;render()}},'定位'),i.fixKind&&h('button',{class:'btn sm pri',onclick:guard(async()=>{
   if(i.fixKind==='prune'){const lim=addDays(todayStr(),-(+i.fixArg||30));PL.doc.slots.forEach(x=>{x.skipDates=x.skipDates.filter(d=>d>=lim);x.forceDates=x.forceDates.filter(d=>d>=lim)})}
   else{const s=PL.doc.slots.find(x=>x.id===i.slotId);if(!s)return;
-   if(i.fixKind==='delete')PL.doc.slots=PL.doc.slots.filter(x=>x!==s);else if(i.fixKind==='shift')s.start=i.fixArg;else if(i.fixKind==='trim')s.duration=+i.fixArg;else if(i.fixKind==='dropforce'){const ds=i.fixArg.split(',');s.forceDates=s.forceDates.filter(d=>!ds.includes(d))}}
+   if(i.fixKind==='merge'){s.parity='all';PL.doc.slots=PL.doc.slots.filter(x=>x.id!==i.fixArg)}else if(i.fixKind==='delete')PL.doc.slots=PL.doc.slots.filter(x=>x!==s);else if(i.fixKind==='shift')s.start=i.fixArg;else if(i.fixKind==='trim')s.duration=+i.fixArg;else if(i.fixKind==='dropforce'){const ds=i.fixArg.split(',');s.forceDates=s.forceDates.filter(d=>!ds.includes(d))}}
   pushHist();await planWeek();render()})},i.fixKind==='shift'?'顺延到 '+i.fixArg:FIXTXT[i.fixKind]))));
  box.append(changeList());return box}
 /* 未来几周该安排会不会生效 */
@@ -409,6 +422,7 @@ function sidePanel(sel){const side=h('div',{class:'plside'});
   /* 复制 */
   const cp=h('div',{class:'sec'},h('b',null,'复制'),h('div',{class:'row',style:'margin:.4rem 0'},
    sel.parity==='all'?h('button',{class:'btn sm',title:'把「每周」拆成单周、双周两条，方便之后分别调整',onclick:()=>{sel.parity='odd';const c=clone(sel);c.id=newId();c.parity='even';PL.doc.slots.push(c);up()}},'拆成 单周 + 双周'):h('button',{class:'btn sm',title:'同一时间在另一种周型再安排一条',onclick:()=>{const c=clone(sel);c.id=newId();c.parity=POPP[sel.parity];c.skipDates=[];c.forceDates=[];PL.doc.slots.push(c);selId=c.id;up()}},'复制为'+PLABEL[POPP[sel.parity]]),
+   h('button',{class:'btn sm pri',title:'同一星期、同一时间，另一种周型考别的科目（例如单周考数学、双周考英语）',onclick:()=>{if(sel.parity==='all')sel.parity='odd';const c=clone(sel);Object.assign(c,{id:newId(),parity:POPP[sel.parity],subject:'',title:'',room:'',keywords:'',skipDates:[],forceDates:[],note:''});PL.doc.slots.push(c);selId=c.id;up();toast('已在'+PLABEL[c.parity]+'的同一时间新建一条，请填写科目')}},'＋ 对周同时段另一科目'),
    h('button',{class:'btn sm',onclick:()=>{const c=clone(sel);c.id=newId();c.start=m2t(Math.min(t2m(sel.start)+sel.duration+10,23*60+55));PL.doc.slots.push(c);selId=c.id;up()}},'下一节'),
    h('button',{class:'btn sm',title:'下周同一天单次加考（不影响长期安排）',onclick:()=>{const d=PL.week.days[sel.weekday-1].date,c=clone(sel);Object.assign(c,{id:newId(),enabled:false,skipDates:[],forceDates:[addDays(d,7)],note:'下周单次'});PL.doc.slots.push(c);selId=c.id;up()}},'下周单次')),
    h('div',{class:'row',style:'margin:0'},h('small',{class:'mut'},'复制到：'),[1,2,3,4,5,6,7].filter(i=>i!==sel.weekday).map(i=>h('button',{class:'btn sm',onclick:()=>{const c=clone(sel);c.id=newId();c.weekday=i;PL.doc.slots.push(c);up()}},dayName(i)))));
@@ -557,6 +571,18 @@ function events(){const box=h('div');cfg.cls.events.forEach((c,i)=>box.append(h(
 async function load(){try{const c=await api('/api/v14/config');cfg=merge(DEF,c)}catch(e){}try{await loadSettings();if(SET.ClassName&&!cfg.className)cfg.className=SET.ClassName}catch(e){}renderNav();render();refreshTop()}
 const savedTheme=localStorage.getItem('examStudioTheme')||(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark');document.body.dataset.t=savedTheme;
 $('#themeB').onclick=()=>{const b=document.body;b.dataset.t=b.dataset.t==='dark'?'light':'dark';localStorage.setItem('examStudioTheme',b.dataset.t)};
+/* 与插件设置页双向同步：设置页改了数据（修订号变化）时，工作室自动刷新；正在输入或有未保存草稿时不打断 */
+let lastRev=null;
+setInterval(async()=>{try{
+ const r=await api('/api/studio/rev');
+ if(lastRev===null){lastRev=r.rev;return}
+ if(r.rev===lastRev)return;
+ if(Date.now()-ownWriteAt<4000){lastRev=r.rev;return}          /* 这是工作室自己刚写入的 */
+ const ae=document.activeElement;if(ae&&/INPUT|TEXTAREA|SELECT/.test(ae.tagName)&&$('#main').contains(ae))return;
+ if(document.querySelector('dialog[open]'))return;
+ if(planDirty){lastRev=r.rev;toast('插件设置页刚刚修改了设置；当前周计划有未保存草稿，保存后请刷新页面查看最新值',5000);return}
+ lastRev=r.rev;PL&&(PL._ok=0);try{await loadSettings()}catch(e){}refreshTop();render();toast('已同步插件设置页的修改')
+}catch(e){}},3000);
 load();
 </script>
 </body>

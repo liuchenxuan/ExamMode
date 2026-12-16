@@ -208,6 +208,15 @@ public static class WeeklyPlanner
                     issues.Add(new("warn", second.Id, $"{Name(a.Weekday)}{scope} 「{first.Subject}」与「{second.Subject}」间隔不足 {minGapMinutes} 分钟"));
             }
 
+        // 单周与双周安排完全相同 → 可以合并成「每周」，计划更简洁。
+        foreach (var odd in live.Where(x => x.Parity == "odd"))
+        {
+            var twin = live.FirstOrDefault(y => y.Parity == "even" && y.Weekday == odd.Weekday && y.Start == odd.Start && y.Duration == odd.Duration
+                                                && y.Subject == odd.Subject && y.Room == odd.Room && y.Keywords == odd.Keywords);
+            if (twin is not null)
+                issues.Add(new("info", odd.Id, $"{Name(odd.Weekday)} {odd.Start} 的「{odd.Subject}」单周、双周安排完全相同，可合并为「每周」", "merge", twin.Id));
+        }
+
         // 强制启用日期：当天是否与其他安排重叠（常规重叠已在上面报告，这里只补「非常规生效」的组合）。
         if (parityOf is not null)
         {
@@ -235,6 +244,39 @@ public static class WeeklyPlanner
         var stale = doc.Slots.Sum(x => x.SkipDates.Concat(x.ForceDates).Count(d => DateTime.TryParseExact(d, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var dd) && dd < now.AddDays(-30)));
         if (stale > 0) issues.Add(new("info", "", $"有 {stale} 个已过去 30 天以上的例外日期，可以清理", "prune", "30"));
         return issues;
+    }
+
+    /// <summary>
+    /// 一键校准单双周：把 <paramref name="anchor"/> 所在的周标记为 <paramref name="kind"/>（odd / even）。
+    /// 做法是把「基准日」设为某个单周的周一，并切换到自定义基准日来源；设置页与工作室共用，保证两边行为一致。
+    /// </summary>
+    public static string CalibrateParity(ExamSettings s, DateTime anchor, string kind)
+    {
+        if (kind is not ("odd" or "even")) throw new ArgumentException("kind 必须是 odd 或 even");
+        var monday = anchor.Date.AddDays(-(((int)anchor.DayOfWeek + 6) % 7));
+        s.WeekParitySource = "custom";
+        s.WeekParityBaseDate = (kind == "odd" ? monday : monday.AddDays(-7)).ToString("yyyy-MM-dd");
+        return $"{monday:MM-dd} 起的一周校准为{(kind == "odd" ? "单周" : "双周")}";
+    }
+
+    /// <summary>周计划的文字概览（设置页展示）：同一时间段单周、双周考不同科目时并排显示。</summary>
+    public static string Summarize(WeeklyPlanDoc doc)
+    {
+        var live = doc.Slots.Where(x => x.Subject.Length > 0).ToList();
+        if (live.Count == 0) return "还没有安排每周周测。可在「可视化工作室」的周计划里添加。";
+        static string Desc(WeekSlot x) => x.Subject + (x.Room.Length > 0 ? "@" + x.Room : "") + (x.Enabled ? "" : "（已停用）");
+        var sb = new StringBuilder();
+        foreach (var day in live.GroupBy(x => x.Weekday).OrderBy(g => g.Key))
+            foreach (var cluster in day.GroupBy(x => (x.Start, x.Duration)).OrderBy(g => g.Key.Start))
+            {
+                var items = cluster.ToList();
+                var span = $"{cluster.Key.Start}–{Fmt(StartOf(items[0]) + TimeSpan.FromMinutes(cluster.Key.Duration))}";
+                var text = items.Count == 1 && items[0].Parity == "all"
+                    ? Desc(items[0])
+                    : string.Join(" ｜ ", items.OrderBy(x => x.Parity == "odd" ? 0 : x.Parity == "even" ? 1 : 2).Select(x => $"{ParityLabel(x.Parity)}：{Desc(x)}"));
+                sb.AppendLine($"{Name(day.Key)}  {span}  {text}");
+            }
+        return sb.ToString().TrimEnd();
     }
 
     public static string Name(int weekday) => "周" + "一二三四五六日"[Math.Clamp(weekday, 1, 7) - 1];
@@ -423,12 +465,14 @@ public static class WeeklyPlanner
     {
         var monday = anyDayInWeek.Date.AddDays(-(((int)anyDayInWeek.DayOfWeek + 6) % 7));
         var days = new List<object>();
+        var weekParities = new List<string>();
         for (var i = 0; i < 7; i++)
         {
             var d = monday.AddDays(i);
             var key = d.ToString("yyyy-MM-dd");
             var info = infoOf(d);
             var parity = info.Parity;
+            weekParities.Add(parity);
             var items = Occurrences(doc, d, parity).OrderBy(x => x.Start)
                 .Select(x => new { x.Id, x.Subject, x.Title, x.Start, end = Fmt(EndOf(x)), x.Duration, x.Room, x.Kind, forced = x.ForceDates.Contains(key) && StatusOn(x, d, parity) == "force" }).ToList();
             var states = doc.Slots.Where(x => x.Weekday == i + 1 || x.ForceDates.Contains(key) || x.SkipDates.Contains(key))
@@ -439,6 +483,6 @@ public static class WeeklyPlanner
             days.Add(new { date = key, weekday = i + 1, parity, parityText = parity == "odd" ? "单周" : "双周", weekNo = info.WeekNo, items, skipped, states });
         }
         var first = infoOf(monday);
-        return new { monday = monday.ToString("yyyy-MM-dd"), parity = first.Parity, parityText = ParityLabel(first.Parity), weekNo = first.WeekNo, source = first.Source, reliable = first.Reliable, days };
+        return new { monday = monday.ToString("yyyy-MM-dd"), mixed = weekParities.Distinct().Count() > 1, parity = first.Parity, parityText = ParityLabel(first.Parity), weekNo = first.WeekNo, source = first.Source, reliable = first.Reliable, days };
     }
 }

@@ -230,7 +230,10 @@ public class ExamScanner(ILessonsService lessons, IProfileService profile, Setti
         {
             if (!item.IsEnabled || item.IsEmpty || item.CurrentTimeLayoutItem is not { TimeType: 0 } point) continue;
             if (!profile.Profile.Subjects.TryGetValue(item.SubjectId, out Subject? subject) || subject is null) continue;
-            var raw = subject.Name?.Trim() ?? "";
+            var raw = (subject.Name ?? "").Trim().Replace('【', '[').Replace('】', ']').Replace('［', '[').Replace('］', ']');
+            // 科目名里的 [单] / [双] 标签：同一个课表格子里，单周考数学、双周考英语（各自命名）也能正确区分，且标签不会出现在看板上。
+            var tagParity = Parsing.ExtractParity(ref raw);
+            if (tagParity != "all" && tagParity != GetWeekParity(date)) continue;
             if (raw.Length == 0 || !terms.Any(term => raw.Contains(term, StringComparison.OrdinalIgnoreCase))) continue;
             if (excludes.Any(term => raw.Contains(term, StringComparison.OrdinalIgnoreCase))) continue;
             var start = date.Date + point.StartTime;

@@ -87,7 +87,7 @@ window.addEventListener('message', e => { const d = e.data || {}; if (d.type ===
 /* ---------- 一次性构建 DOM ---------- */
 function build() {
   const body = document.body;
-  body.append(E('div', { id: 'v14tint' }), E('div', { id: 'v14eye' }), E('div', { id: 'v14notices' }), E('div', { id: 'v14toasts' }), E('div', { id: 'v14ceremony' }), E('div', { id: 'v14season' }));
+  body.append(E('div', { id: 'v14tint' }), E('div', { id: 'v14eye' }), E('div', { id: 'v14dim' }), E('div', { id: 'v14notices' }), E('div', { id: 'v14toasts' }), E('div', { id: 'v14ceremony' }), E('div', { id: 'v14season' }));
   document.querySelector('.topbar').append(E('div', { id: 'v14bar' }));
   const chips = g('chips');
   chips.before(E('div', { id: 'v14view' }, '👀 发卷浏览中 · 只看不写，请勿作答'), E('div', { id: 'v14sprint' }), E('div', { id: 'v14timers' }), E('div', { id: 'v14sub' }));
@@ -111,7 +111,7 @@ function build() {
 /* ---------- 配置应用 ---------- */
 function applyCfg() {
   const b = document.body, v = cfg.vis, t = cfg.time;
-  b.dataset.cb = v.cb ? '1' : '0'; b.classList.toggle('v14-tex', !!v.texture); b.classList.toggle('v14-bright', v.bright !== 100); b.style.setProperty('--v14-br', (v.bright || 100) / 100);
+  b.dataset.cb = v.cb ? '1' : '0'; b.classList.toggle('v14-tex', !!v.texture); b.classList.remove('v14-bright'); g('v14dim').style.opacity = String((100 - clamp(Number(v.bright) || 100, 30, 100)) / 100); /* 用黑色遮罩调亮度：body 上的 filter 会让整页文字变糊 */
   g('v14eye').style.opacity = clamp(v.eye || 0, 0, .45);
   b.dataset.prog = t.prog || 'bar'; b.classList.toggle('v14-still', !!t.still); b.classList.toggle('v14-breath', t.fx === 'breath' && !t.still);
   b.classList.add('dens-' + (cfg.layout.density || 'normal')); ['compact', 'normal', 'spacious'].filter(x => x !== (cfg.layout.density || 'normal')).forEach(x => b.classList.remove('dens-' + x));
